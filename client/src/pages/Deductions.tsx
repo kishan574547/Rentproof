@@ -1,11 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import BackButton from "../components/BackButton";
+import { motion, AnimatePresence } from "framer-motion";
+import InnerPageShell from "../components/ui/InnerPageShell";
+import Card from "../components/ui/Card";
+import Button from "../components/ui/Button";
+import LoadingSkeleton from "../components/ui/LoadingSkeleton";
 import { api, ApiClientError } from "../lib/api";
 import { formatINR, rupeesToPaise } from "../lib/format";
 import type { SettlementResponse, ChecklistResponse } from "../lib/types";
 import type { Deduction } from "@rentproof/shared";
-import { Plus, Check, X, Loader2 } from "lucide-react";
+import { Plus, Check, X, AlertCircle } from "lucide-react";
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiClientError ? e.message : fallback;
@@ -155,6 +159,18 @@ export default function Deductions() {
 
   const propose = async (e: FormEvent) => {
     e.preventDefault();
+    if (!form.description.trim()) {
+      setFormError("Please enter what this deduction is for");
+      return;
+    }
+    if (!form.amount) {
+      setFormError("Please enter an amount");
+      return;
+    }
+    if (!form.reason.trim()) {
+      setFormError("Please enter a reason for this deduction");
+      return;
+    }
     const amountPaise = rupeesToPaise(form.amount);
     if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
       setFormError("Enter a valid amount above ₹0");
@@ -184,120 +200,188 @@ export default function Deductions() {
 
   if (error) {
     return (
-      <div>
-        <BackButton fallback={`/tenancies/${id}`} />
-        <div className="bg-coral-soft border border-coral/20 rounded-2xl p-6 text-coral text-sm">{error}</div>
-      </div>
+      <InnerPageShell title="Error" subtitle="Could not load deductions.">
+        <Card className="p-8">
+          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error}</p>
+        </Card>
+      </InnerPageShell>
     );
   }
-  if (!data) return <div className="h-40 rounded-2xl bg-white border border-navy/10 animate-pulse" />;
+
+  if (!data) {
+    return (
+      <InnerPageShell>
+        <LoadingSkeleton className="h-12 mb-6" />
+        <div className="space-y-4">
+          <LoadingSkeleton className="h-32" />
+          <LoadingSkeleton className="h-32" />
+        </div>
+      </InnerPageShell>
+    );
+  }
 
   const allItems = checklist?.rooms.flatMap((r) => r.items) ?? [];
+  const acceptedTotal = data.deductions.filter((d) => d.status === "accepted").reduce((sum, d) => sum + d.amountPaise, 0);
+  const disputedTotal = data.deductions.filter((d) => d.status === "disputed").reduce((sum, d) => sum + d.amountPaise, 0);
+  const proposedTotal = data.deductions.filter((d) => d.status === "proposed").reduce((sum, d) => sum + d.amountPaise, 0);
 
   return (
-    <div className="max-w-3xl">
-      <BackButton fallback={`/tenancies/${id}`} />
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-navy">Deductions</h1>
-          <p className="text-navy-soft text-sm mt-1">
-            {isOwner ? "Propose amounts you believe are owed from the deposit." : "Review each proposed deduction."}
-          </p>
-        </div>
-        {isOwner && deductionsOpen && (
-          <button
-            onClick={() => setShowForm((s) => !s)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal text-white text-sm font-semibold px-4 py-2.5 hover:bg-teal/90"
+    <InnerPageShell
+      title="Deductions"
+      subtitle={isOwner ? "Propose amounts you believe are owed from the deposit." : "Review each proposed deduction."}
+      actions={
+        isOwner && deductionsOpen ? (
+          <Button onClick={() => setShowForm((s) => !s)}>
+            <Plus size={16} className="inline mr-1" /> Propose deduction
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="max-w-4xl space-y-6">
+        {/* Money summary */}
+        {data.deductions.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="grid grid-cols-2 lg:grid-cols-4 gap-4"
           >
-            <Plus size={15} /> Propose deduction
-          </button>
+            <Card className="p-4 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70 mb-1">Accepted</p>
+              <p className="font-display font-bold text-xl text-teal">{formatINR(acceptedTotal)}</p>
+            </Card>
+            <Card className="p-4 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70 mb-1">Disputed</p>
+              <p className="font-display font-bold text-xl text-coral">{formatINR(disputedTotal)}</p>
+            </Card>
+            <Card className="p-4 text-center">
+              <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70 mb-1">Proposed</p>
+              <p className="font-display font-bold text-xl text-gold">{formatINR(proposedTotal)}</p>
+            </Card>
+            <Card className="p-4 text-center bg-gradient-to-br from-navy/5 to-transparent">
+              <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70 mb-1">Total</p>
+              <p className="font-display font-bold text-xl text-navy">{formatINR(acceptedTotal + disputedTotal + proposedTotal)}</p>
+            </Card>
+          </motion.div>
         )}
-      </div>
 
-      {status === "move_in_locked" && (
-        <p className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3 mt-4">
-          The move-in record must be locked and move-out started before deductions can be proposed.
-        </p>
-      )}
+        {status === "move_in_locked" && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3 flex items-center gap-2"
+          >
+            <AlertCircle size={16} className="text-gold" />
+            The move-in record must be locked and move-out started before deductions can be proposed.
+          </motion.div>
+        )}
 
-      {showForm && (
-        <form onSubmit={propose} className="mt-4 bg-white rounded-2xl border border-navy/10 p-5 space-y-3">
-          {formError && <p className="text-sm text-coral bg-coral-soft rounded-lg px-3 py-2">{formError}</p>}
-          <div>
-            <label className="block text-xs font-semibold text-navy-soft mb-1">What is this for?</label>
-            <input
-              required
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="e.g. Replacement of broken window pane"
-              className="w-full rounded-xl border border-navy/15 px-3 py-2 text-sm"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-navy-soft mb-1">Amount (₹)</label>
-              <input
-                required
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={form.amount}
-                onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                className="w-full rounded-xl border border-navy/15 px-3 py-2 text-sm"
+        <AnimatePresence>
+          {showForm && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2 }}
+            >
+              <Card className="p-6">
+                <h3 className="font-display font-semibold text-navy mb-4">Propose deduction</h3>
+                <form onSubmit={propose} noValidate className="space-y-4">
+                  {formError && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="text-sm text-coral bg-coral-soft rounded-lg px-4 py-3 border border-coral/20"
+                    >
+                      {formError}
+                    </motion.div>
+                  )}
+                  <div>
+                    <label className="block text-sm font-semibold text-navy mb-1.5">What is this for?</label>
+                    <input
+                      value={form.description}
+                      onChange={(e) => setForm({ ...form, description: e.target.value })}
+                      placeholder="e.g. Replacement of broken window pane"
+                      className="w-full rounded-xl border border-navy/15 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-navy mb-1.5">Amount (₹)</label>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={form.amount}
+                        onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                        className="w-full rounded-xl border border-navy/15 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-semibold text-navy mb-1.5">Linked item (optional)</label>
+                      <select
+                        value={form.itemId}
+                        onChange={(e) => setForm({ ...form, itemId: e.target.value })}
+                        className="w-full rounded-xl border border-navy/15 px-4 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all"
+                      >
+                        <option value="">General / whole property</option>
+                        {allItems.map((i) => (
+                          <option key={i.id} value={i.id}>{i.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-navy mb-1.5">Reason</label>
+                    <textarea
+                      rows={3}
+                      value={form.reason}
+                      onChange={(e) => setForm({ ...form, reason: e.target.value })}
+                      placeholder="Why should this amount be deducted?"
+                      className="w-full rounded-xl border border-navy/15 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all resize-none"
+                    />
+                  </div>
+                  <div className="flex gap-3">
+                    <Button type="submit" disabled={busy} loading={busy}>
+                      <Plus size={16} className="inline mr-1" /> Propose
+                    </Button>
+                    <Button type="button" variant="secondary" onClick={() => setShowForm(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div className="space-y-3">
+          {data.deductions.length === 0 && (
+            <Card className="p-12 text-center">
+              <div className="w-16 h-16 rounded-full bg-teal-soft grid place-items-center mx-auto mb-4">
+                <Check size={32} className="text-teal" />
+              </div>
+              <p className="font-display font-semibold text-navy mb-2">No deductions yet</p>
+              <p className="text-sm text-navy-soft">Deductions will appear here once proposed.</p>
+            </Card>
+          )}
+          {data.deductions.map((ded, idx) => (
+            <motion.div
+              key={ded.id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: idx * 0.05 }}
+            >
+              <DeductionCard
+                ded={ded}
+                itemName={itemName(ded.itemId)}
+                isTenant={data.role === "tenant"}
+                open={deductionsOpen}
+                onResponded={load}
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-navy-soft mb-1">Linked item (optional)</label>
-              <select
-                value={form.itemId}
-                onChange={(e) => setForm({ ...form, itemId: e.target.value })}
-                className="w-full rounded-xl border border-navy/15 px-3 py-2 text-sm bg-white"
-              >
-                <option value="">General / whole property</option>
-                {allItems.map((i) => (
-                  <option key={i.id} value={i.id}>{i.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-navy-soft mb-1">Reason</label>
-            <textarea
-              required
-              rows={2}
-              value={form.reason}
-              onChange={(e) => setForm({ ...form, reason: e.target.value })}
-              placeholder="Why should this amount be deducted?"
-              className="w-full rounded-xl border border-navy/15 px-3 py-2 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-xl bg-teal text-white text-sm font-semibold px-5 py-2.5 disabled:opacity-50 inline-flex items-center gap-1.5"
-          >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Propose
-          </button>
-        </form>
-      )}
-
-      <div className="mt-6 space-y-3">
-        {data.deductions.length === 0 && (
-          <div className="bg-white rounded-2xl border border-dashed border-navy/20 p-8 text-center text-sm text-navy-soft">
-            No deductions yet.
-          </div>
-        )}
-        {data.deductions.map((ded) => (
-          <DeductionCard
-            key={ded.id}
-            ded={ded}
-            itemName={itemName(ded.itemId)}
-            isTenant={data.role === "tenant"}
-            open={deductionsOpen}
-            onResponded={load}
-          />
-        ))}
+            </motion.div>
+          ))}
+        </div>
       </div>
-    </div>
+    </InnerPageShell>
   );
 }

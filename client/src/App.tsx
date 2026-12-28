@@ -1,4 +1,5 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useLocation } from "react-router-dom";
+import { AnimatePresence, MotionConfig } from "framer-motion";
 import { AuthProvider } from "./auth/AuthContext";
 import RequireAuth from "./components/RequireAuth";
 import AppLayout from "./components/AppLayout";
@@ -20,10 +21,11 @@ import Profile from "./pages/Profile";
 import NoAccess from "./pages/NoAccess";
 import NotFound from "./pages/NotFound";
 
-export default function App() {
+function AnimatedRoutes() {
+  const location = useLocation();
   return (
-    <AuthProvider>
-      <Routes>
+    <AnimatePresence mode="wait" initial={false}>
+      <Routes location={location} key={location.pathname}>
         {/* Public */}
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
@@ -63,6 +65,16 @@ export default function App() {
 
         <Route path="*" element={<NotFound />} />
       </Routes>
+    </AnimatePresence>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <MotionConfig reducedMotion="user">
+        <AnimatedRoutes />
+      </MotionConfig>
     </AuthProvider>
   );
 }

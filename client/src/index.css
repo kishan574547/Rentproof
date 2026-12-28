@@ -11,6 +11,14 @@
   --color-bg: #f7f9fc;
   --font-display: "Bricolage Grotesque", system-ui, sans-serif;
   --font-body: "Figtree", system-ui, sans-serif;
+
+  /* Soft background colors for badges */
+  --color-blue-soft: #e3f2fd;
+  --color-amber-soft: #fef3c7;
+  --color-green-soft: #dcfce7;
+  --color-purple-soft: #f3e8ff;
+  --color-indigo-soft: #e0e7ff;
+  --color-gray-soft: #f3f4f6;
 }
 
 html {
@@ -21,6 +29,30 @@ html {
 
 h1, h2, h3, h4 {
   font-family: var(--font-display);
+}
+
+/* Background pattern: soft navy-to-teal gradient glows + faint floor-plan lines */
+body {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(15, 157, 138, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 100% 100%, rgba(16, 42, 67, 0.06) 0%, transparent 50%),
+    linear-gradient(rgba(247, 249, 252, 0.95), rgba(247, 249, 252, 0.95)),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 39px,
+      rgba(16, 42, 67, 0.03) 40px,
+      rgba(16, 42, 67, 0.03) 41px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 39px,
+      rgba(16, 42, 67, 0.03) 40px,
+      rgba(16, 42, 67, 0.03) 41px
+    );
+  background-attachment: fixed;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
 }
 
 /* Respect users who prefer reduced motion — animations below are

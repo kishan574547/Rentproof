@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { Link } from "react-router-dom";
-import BackButton from "../components/BackButton";
-import { statusBadge } from "./Tenancies";
+import { useParams, Link } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import InnerPageShell from "../components/ui/InnerPageShell";
+import Card from "../components/ui/Card";
+import StatusBadge from "../components/ui/StatusBadge";
+import LoadingSkeleton from "../components/ui/LoadingSkeleton";
 import { api, ApiClientError } from "../lib/api";
 import { CONDITION_OPTIONS, type ChecklistResponse, type ChecklistItem } from "../lib/types";
 import type { ItemCondition } from "@rentproof/shared";
-import { Check, X, Loader2, Lock } from "lucide-react";
+import { Check, X, Loader2, Lock, AlertCircle } from "lucide-react";
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiClientError ? e.message : fallback;
@@ -205,83 +207,153 @@ export default function Review() {
 
   if (error) {
     return (
-      <div>
-        <BackButton fallback={`/tenancies/${id}`} />
-        <div className="bg-coral-soft border border-coral/20 rounded-2xl p-6 text-coral text-sm">{error}</div>
-      </div>
+      <InnerPageShell title="Error" subtitle="Could not load review.">
+        <Card className="p-8">
+          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error}</p>
+        </Card>
+      </InnerPageShell>
     );
   }
-  if (!data) return <div className="h-40 rounded-2xl bg-white border border-navy/10 animate-pulse" />;
+
+  if (!data) {
+    return (
+      <InnerPageShell>
+        <LoadingSkeleton className="h-12 mb-6" />
+        <div className="space-y-4">
+          <LoadingSkeleton className="h-48" />
+          <LoadingSkeleton className="h-48" />
+        </div>
+      </InnerPageShell>
+    );
+  }
 
   const { tenancy, role, rooms } = data;
   const locked = tenancy.status === "move_in_locked";
   const allItems = rooms.flatMap((r) => r.items);
   const acceptedCount = allItems.filter((i) => i.latestOwnerResponse?.status === "accepted").length;
+  const progressPercent = allItems.length > 0 ? Math.round((acceptedCount / allItems.length) * 100) : 0;
 
   return (
-    <div className="max-w-3xl">
-      <BackButton fallback={`/tenancies/${id}`} />
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-navy">Review move-in checklist</h1>
-          <p className="text-navy-soft text-sm mt-1">
-            {tenancy.propertyLabel} · you are the {role}
-          </p>
-        </div>
-        {statusBadge(tenancy.status)}
-      </div>
-
-      {locked && (
-        <div className="mt-4 rounded-2xl bg-navy text-white p-5 flex items-center gap-3">
-          <Lock size={22} className="text-gold shrink-0" />
-          <div>
-            <p className="font-display font-semibold">Move-in record locked</p>
-            <p className="text-sm text-white/70">
-              Both sides accepted every item{tenancy.lockedAt ? ` on ${new Date(tenancy.lockedAt).toLocaleDateString()}` : ""}.
-              This record can never be edited again — it's your evidence for move-out.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {!locked && role === "owner" && tenancy.status === "awaiting_owner_review" && (
-        <p className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3 mt-4">
-          Accept each item, or dispute it with a note. The record locks automatically once
-          you've accepted everything. {acceptedCount}/{allItems.length} accepted.
-        </p>
-      )}
-      {!locked && role === "tenant" && tenancy.status === "move_in_disputed" && (
-        <div className="mt-4 rounded-xl bg-coral-soft border border-coral/20 px-4 py-3 text-sm text-navy">
-          The owner disputed {allItems.filter((i) => i.latestOwnerResponse?.status === "disputed").length} item(s).
-          Fix the condition, note or photos on the{" "}
-          <Link to={`/tenancies/${id}/checklist`} className="text-teal font-semibold hover:underline">checklist page</Link>,
-          then resubmit.
-        </div>
-      )}
-      {!locked && role === "tenant" && tenancy.status === "awaiting_owner_review" && (
-        <p className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3 mt-4">
-          Submitted — awaiting the owner's review. Silence is never acceptance.
-        </p>
-      )}
-
-      <div className="mt-6 space-y-6">
-        {rooms.map((room) => (
-          <section key={room.id} className="bg-white rounded-2xl border border-navy/10 p-5">
-            <h2 className="font-display font-semibold text-lg text-navy mb-4">{room.name}</h2>
-            <div className="space-y-3">
-              {room.items.map((item) => (
-                <ReviewItem
-                  key={item.id}
-                  item={item}
-                  isOwner={role === "owner"}
-                  locked={locked}
-                  onResponded={onResponded}
-                />
-              ))}
+    <InnerPageShell
+      title="Review move-in checklist"
+      subtitle={`${tenancy.propertyLabel} · you are the ${role}`}
+      actions={<StatusBadge status={tenancy.status} />}
+    >
+      <div className="max-w-4xl space-y-6">
+        {/* Progress bar */}
+        {!locked && allItems.length > 0 && (
+          <Card className="p-6">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="font-display font-semibold text-navy">Review progress</h3>
+                <p className="text-sm text-navy-soft mt-1">
+                  {acceptedCount} of {allItems.length} items accepted
+                </p>
+              </div>
+              <p className="font-display font-bold text-2xl text-teal">{progressPercent}%</p>
             </div>
-          </section>
+            <div className="h-2 bg-navy/10 rounded-full overflow-hidden">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${progressPercent}%` }}
+                transition={{ duration: 0.5 }}
+                className="h-full bg-gradient-to-r from-teal to-teal/70"
+              />
+            </div>
+          </Card>
+        )}
+
+        {/* Lock animation */}
+        <AnimatePresence>
+          {locked && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="rounded-2xl bg-gradient-to-br from-navy to-navy-soft text-white p-6 flex items-center gap-4"
+            >
+              <motion.div
+                initial={{ rotate: -20, scale: 0 }}
+                animate={{ rotate: 0, scale: 1 }}
+                transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
+                className="w-14 h-14 rounded-full bg-gold/20 grid place-items-center flex-shrink-0"
+              >
+                <Lock size={28} className="text-gold" />
+              </motion.div>
+              <div>
+                <p className="font-display font-semibold text-lg">Move-in record locked</p>
+                <p className="text-sm text-white/70">
+                  Both sides accepted every item{tenancy.lockedAt ? ` on ${new Date(tenancy.lockedAt).toLocaleDateString()}` : ""}.
+                  This record can never be edited again — it's your evidence for move-out.
+                </p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {!locked && role === "owner" && tenancy.status === "awaiting_owner_review" && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3"
+          >
+            Accept each item, or dispute it with a note. The record locks automatically once
+            you've accepted everything. {acceptedCount}/{allItems.length} accepted.
+          </motion.div>
+        )}
+        {!locked && role === "tenant" && tenancy.status === "move_in_disputed" && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="rounded-xl bg-coral-soft border border-coral/20 px-4 py-3 text-sm text-navy flex items-start gap-2"
+          >
+            <AlertCircle size={16} className="text-coral shrink-0 mt-0.5" />
+            <span>
+              The owner disputed {allItems.filter((i) => i.latestOwnerResponse?.status === "disputed").length} item(s).
+              Fix the condition, note or photos on the{" "}
+              <Link to={`/tenancies/${id}/checklist`} className="text-teal font-semibold hover:underline">checklist page</Link>,
+              then resubmit.
+            </span>
+          </motion.div>
+        )}
+        {!locked && role === "tenant" && tenancy.status === "awaiting_owner_review" && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3"
+          >
+            Submitted — awaiting the owner's review. Silence is never acceptance.
+          </motion.div>
+        )}
+
+        {rooms.map((room, idx) => (
+          <motion.section
+            key={room.id}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: idx * 0.05 }}
+          >
+            <Card className="p-6">
+              <h2 className="font-display font-semibold text-lg text-navy mb-4 flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-teal-soft text-teal grid place-items-center text-sm">
+                  {idx + 1}
+                </span>
+                {room.name}
+              </h2>
+              <div className="space-y-3">
+                {room.items.map((item) => (
+                  <ReviewItem
+                    key={item.id}
+                    item={item}
+                    isOwner={role === "owner"}
+                    locked={locked}
+                    onResponded={onResponded}
+                  />
+                ))}
+              </div>
+            </Card>
+          </motion.section>
         ))}
       </div>
-    </div>
+    </InnerPageShell>
   );
 }

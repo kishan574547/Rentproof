@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import BackButton from "../components/BackButton";
-import { statusBadge } from "./Tenancies";
+import { motion, AnimatePresence } from "framer-motion";
+import InnerPageShell from "../components/ui/InnerPageShell";
+import Card from "../components/ui/Card";
+import Button from "../components/ui/Button";
+import StatusBadge from "../components/ui/StatusBadge";
+import LoadingSkeleton from "../components/ui/LoadingSkeleton";
 import { api, uploadFile, ApiClientError } from "../lib/api";
 import { compressImage } from "../lib/image";
 import { CONDITION_OPTIONS, type ChecklistResponse, type ChecklistRoom, type ChecklistItem } from "../lib/types";
@@ -239,7 +243,10 @@ function AddItemForm({ roomId, onAdded }: { roomId: string; onAdded: (item: Chec
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      setError("Please enter an item name");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -270,8 +277,8 @@ function AddItemForm({ roomId, onAdded }: { roomId: string; onAdded: (item: Chec
   }
 
   return (
-    <form onSubmit={submit} className="mt-2 rounded-xl border border-teal/30 bg-teal-soft/30 p-3 space-y-2">
-      {error && <p className="text-xs text-coral">{error}</p>}
+    <form onSubmit={submit} noValidate className="mt-2 rounded-xl border border-teal/30 bg-teal-soft/30 p-3 space-y-2">
+      {error && <p className="text-xs text-coral bg-coral-soft rounded px-2 py-1">{error}</p>}
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Item name" className={input} autoFocus />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <select value={condition} onChange={(e) => setCondition(e.target.value as ItemCondition)} className={input}>
@@ -366,7 +373,10 @@ export default function Checklist() {
 
   const addRoom = async (e: FormEvent) => {
     e.preventDefault();
-    if (!newRoom.trim()) return;
+    if (!newRoom.trim()) {
+      setNotice("Please enter a room name");
+      return;
+    }
     setAddingRoom(true);
     try {
       const res = await api<{ room: ChecklistRoom }>(`/tenancies/${id}/rooms`, {
@@ -412,46 +422,98 @@ export default function Checklist() {
 
   if (error) {
     return (
-      <div>
-        <BackButton />
-        <div className="bg-coral-soft border border-coral/20 rounded-2xl p-6 text-coral text-sm">{error}</div>
-      </div>
+      <InnerPageShell title="Error" subtitle="Could not load checklist.">
+        <Card className="p-8">
+          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error}</p>
+        </Card>
+      </InnerPageShell>
     );
   }
-  if (!data) return <div className="h-40 rounded-2xl bg-white border border-navy/10 animate-pulse" />;
+
+  if (!data) {
+    return (
+      <InnerPageShell>
+        <LoadingSkeleton className="h-12 mb-6" />
+        <LoadingSkeleton className="h-64" />
+      </InnerPageShell>
+    );
+  }
 
   const { editable, rooms, tenancy, role } = data;
+  const totalItems = rooms.reduce((sum, r) => sum + r.items.length, 0);
+  const totalPhotos = rooms.reduce((sum, r) => sum + r.items.reduce((s, i) => s + i.photos.filter((p) => p.phase === "move_in").length, 0), 0);
+  const progressPercent = totalItems > 0 ? Math.round((totalPhotos / Math.max(totalItems, 1)) * 100) : 0;
 
   return (
-    <div className="max-w-3xl">
-      <BackButton fallback={`/tenancies/${id}`} />
-      <div className="flex items-start justify-between gap-3 flex-wrap mb-1">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-navy">Move-in checklist</h1>
-          <p className="text-navy-soft text-sm mt-1">
-            {tenancy.propertyLabel} · you are the {role}
+    <InnerPageShell
+      title="Move-in checklist"
+      subtitle={`${tenancy.propertyLabel} · you are the ${role}`}
+      actions={<StatusBadge status={tenancy.status} />}
+      hasUnsavedChanges={dirty}
+    >
+      <div className="max-w-4xl space-y-6">
+        {/* Progress overview */}
+        <Card className="p-6">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="font-display font-semibold text-navy">Progress</h3>
+              <p className="text-sm text-navy-soft mt-1">
+                {totalPhotos} photos across {totalItems} items in {rooms.length} rooms
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="font-display font-bold text-2xl text-teal">{progressPercent}%</p>
+              <p className="text-xs text-navy-soft">complete</p>
+            </div>
+          </div>
+          <div className="h-2 bg-navy/10 rounded-full overflow-hidden">
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${progressPercent}%` }}
+              transition={{ duration: 0.5 }}
+              className="h-full bg-gradient-to-r from-teal to-teal/70"
+            />
+          </div>
+        </Card>
+
+        {!editable && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3"
+          >
+            {tenancy.status === "awaiting_owner_review"
+              ? "Submitted — awaiting the owner's review. Silence is never acceptance; nothing changes until they respond."
+              : "This checklist is locked and read-only."}
+          </motion.div>
+        )}
+        {editable && (
+          <p className="text-sm text-navy-soft">
+            Photograph each item as it is <em>today</em>. Add rooms and items, then submit for review.
           </p>
-        </div>
-        {statusBadge(tenancy.status)}
-      </div>
+        )}
+        <AnimatePresence>
+          {notice && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="text-sm text-teal bg-teal-soft border border-teal/20 rounded-xl px-4 py-3"
+            >
+              {notice}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-      {!editable && (
-        <p className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3 mt-4">
-          {tenancy.status === "awaiting_owner_review"
-            ? "Submitted — awaiting the owner's review. Silence is never acceptance; nothing changes until they respond."
-            : "This checklist is locked and read-only."}
-        </p>
-      )}
-      {editable && (
-        <p className="text-sm text-navy-soft mt-3">
-          Photograph each item as it is <em>today</em>. Add rooms and items, then submit for review.
-        </p>
-      )}
-      {notice && <p className="text-sm text-teal bg-teal-soft rounded-xl px-4 py-3 mt-4">{notice}</p>}
-
-      <div className="mt-6 space-y-6">
-        {rooms.map((room) => (
-          <section key={room.id} className="bg-white rounded-2xl border border-navy/10 p-5">
+        <div className="space-y-6">
+        {rooms.map((room, roomIdx) => (
+          <motion.section
+            key={room.id}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: roomIdx * 0.05 }}
+          >
+            <Card className="p-6">
             <div className="flex items-center gap-2 mb-4">
               {editable ? (
                 <input
@@ -463,6 +525,9 @@ export default function Checklist() {
               ) : (
                 <h2 className="font-display font-semibold text-lg text-navy flex-1">{room.name}</h2>
               )}
+              <span className="text-xs text-navy-soft bg-navy/5 rounded-full px-2 py-1">
+                {room.items.length} items
+              </span>
               {editable && (
                 <button onClick={() => deleteRoom(room)} className="p-1.5 text-coral/70 hover:text-coral" title="Delete room">
                   <Trash2 size={16} />
@@ -527,44 +592,50 @@ export default function Checklist() {
             </div>
 
             {editable && <AddItemForm roomId={room.id} onAdded={(item) => appendItem(room.id, item)} />}
-          </section>
+            </Card>
+          </motion.section>
         ))}
 
         {editable && (
-          <form onSubmit={addRoom} className="flex gap-2">
+          <form onSubmit={addRoom} noValidate className="flex gap-2">
             <input
               value={newRoom}
               onChange={(e) => setNewRoom(e.target.value)}
               placeholder="Add a room (e.g. Bedroom, Kitchen)"
-              className={input}
+              className="flex-1 rounded-xl border border-navy/15 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all"
             />
-            <button
-              type="submit"
-              disabled={addingRoom || !newRoom.trim()}
-              className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-navy text-white text-sm font-semibold px-4 py-2.5 hover:bg-navy-soft disabled:opacity-50"
-            >
-              <Plus size={15} /> Room
-            </button>
+            <Button type="submit" disabled={addingRoom || !newRoom.trim()}>
+              <Plus size={15} className="inline mr-1" /> Room
+            </Button>
           </form>
         )}
 
         {rooms.length === 0 && (
-          <div className="bg-white rounded-2xl border border-dashed border-navy/20 p-8 text-center text-sm text-navy-soft">
-            No rooms yet — add your first room above.
-          </div>
+          <Card className="p-12 text-center">
+            <div className="w-16 h-16 rounded-full bg-teal-soft grid place-items-center mx-auto mb-4">
+              <Camera size={32} className="text-teal" />
+            </div>
+            <p className="font-display font-semibold text-navy mb-2">No rooms yet</p>
+            <p className="text-sm text-navy-soft">Add your first room above to start documenting the move-in condition.</p>
+          </Card>
         )}
       </div>
 
       {editable && (
-        <button
-          onClick={submit}
-          disabled={submitting || rooms.length === 0}
-          className="mt-8 w-full rounded-xl bg-navy text-white font-semibold py-3 text-sm hover:bg-navy-soft disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2"
-        >
-          {submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-          {submitting ? "Submitting…" : "Submit for owner review"}
-        </button>
+        <div className="mt-8">
+          <Button
+            onClick={submit}
+            disabled={submitting || rooms.length === 0}
+            loading={submitting}
+            size="lg"
+            className="w-full"
+          >
+            <Send size={16} className="inline mr-2" />
+            {submitting ? "Submitting…" : "Submit for owner review"}
+          </Button>
+        </div>
       )}
-    </div>
+      </div>
+    </InnerPageShell>
   );
 }

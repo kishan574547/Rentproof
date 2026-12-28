@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import { ApiClientError } from "../lib/api";
 import { useAuth } from "../auth/AuthContext";
+import AuthSplitLayout from "../components/AuthSplitLayout";
+import PasswordInput from "../components/PasswordInput";
 
 export default function Login() {
   const { login } = useAuth();
@@ -14,6 +17,10 @@ export default function Login() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!email.trim() || !password.trim()) {
+      setError("Please enter your email and password");
+      return;
+    }
     setBusy(true);
     try {
       await login(email, password);
@@ -26,66 +33,87 @@ export default function Login() {
   };
 
   return (
-    <main className="min-h-screen bg-bg flex items-center justify-center px-6">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <span className="inline-grid place-items-center w-12 h-12 rounded-2xl bg-navy text-gold font-display font-bold text-xl">
-            R
-          </span>
-          <h1 className="font-display font-bold text-2xl text-navy mt-3">Welcome back</h1>
-          <p className="text-navy-soft text-sm mt-1">Log in to your RentProof account</p>
+    <AuthSplitLayout
+      panelTitle="Welcome back"
+      panelSubtitle="Log in to continue documenting your rental deposit evidence."
+    >
+      <div className="mb-6">
+        <h2 className="font-display font-bold text-2xl text-navy mb-1">Log in</h2>
+        <p className="text-sm text-navy-soft">Enter your credentials to access your account.</p>
+      </div>
+
+      <form onSubmit={onSubmit} noValidate className="space-y-5">
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="text-sm text-coral bg-coral-soft rounded-lg px-4 py-3 border border-coral/20"
+            >
+              {error}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div>
+          <label className="block text-sm font-semibold text-navy mb-1.5" htmlFor="email">
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            className="w-full rounded-xl border border-navy/15 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all"
+          />
         </div>
 
-        <form onSubmit={onSubmit} className="bg-white rounded-2xl shadow-sm border border-navy/10 p-6 space-y-4">
-          {error && (
-            <p className="text-sm text-coral bg-coral-soft rounded-lg px-3 py-2">{error}</p>
-          )}
-          <div>
-            <label className="block text-sm font-semibold text-navy mb-1" htmlFor="email">
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-navy/15 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-navy mb-1" htmlFor="password">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-navy/15 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-teal text-white font-semibold py-2.5 text-sm hover:bg-teal/90 disabled:opacity-60 transition-colors"
-          >
-            {busy ? "Logging in…" : "Log in"}
-          </button>
-        </form>
+        <PasswordInput
+          id="password"
+          label="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+        />
 
-        <div className="flex justify-between mt-4 text-sm">
-          <Link to="/forgot-password" className="text-teal font-semibold hover:underline">
+        <div className="flex justify-end">
+          <Link
+            to="/forgot-password"
+            className="text-sm text-teal font-semibold hover:underline"
+          >
             Forgot password?
           </Link>
-          <Link to="/signup" className="text-navy-soft font-semibold hover:underline">
-            Create account
-          </Link>
         </div>
-      </div>
-    </main>
+
+        <motion.button
+          type="submit"
+          disabled={busy}
+          whileTap={{ scale: 0.98 }}
+          className="w-full rounded-xl bg-teal text-white font-semibold py-3 text-sm hover:bg-teal/90 disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-sm hover:shadow-md"
+        >
+          {busy ? (
+            <span className="flex items-center justify-center gap-2">
+              <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              Logging in…
+            </span>
+          ) : (
+            "Log in"
+          )}
+        </motion.button>
+      </form>
+
+      <p className="text-center text-sm text-navy-soft mt-6">
+        Don't have an account?{" "}
+        <Link to="/signup" className="text-teal font-semibold hover:underline">
+          Sign up
+        </Link>
+      </p>
+    </AuthSplitLayout>
   );
 }

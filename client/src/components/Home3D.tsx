@@ -54,22 +54,38 @@ function Scene() {
   return (
     <>
       {/* Soft studio lighting */}
-      <ambientLight intensity={0.55} />
+      <ambientLight intensity={0.5} />
       <directionalLight
-        position={[4, 6, 3]}
-        intensity={1.1}
+        position={[4, 7, 3]}
+        intensity={1.2}
         color="#fff4e0"
         castShadow
         shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-5}
+        shadow-camera-right={5}
+        shadow-camera-top={5}
+        shadow-camera-bottom={-5}
       />
       <directionalLight position={[-4, 3, -2]} intensity={0.25} color="#dfeaff" />
       {/* Warm practical light from the ceiling lamp */}
-      <pointLight position={[0.1, 2.0, 0]} intensity={6} distance={6} color="#ffd9a0" />
+      <pointLight position={[0.1, 2.0, 0]} intensity={5} distance={6} color="#ffd9a0" />
 
-      {/* Floor disc */}
+      {/* Floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.001, 0]} receiveShadow>
-        <circleGeometry args={[4.5, 64]} />
-        <meshStandardMaterial color="#e9eef5" roughness={0.95} />
+        <circleGeometry args={[5, 64]} />
+        <meshStandardMaterial color="#e3e8f0" roughness={0.9} />
+      </mesh>
+
+      {/* Back wall */}
+      <mesh position={[0, 1.5, -2.5]} receiveShadow>
+        <planeGeometry args={[8, 3]} />
+        <meshStandardMaterial color="#f5f7fa" roughness={0.95} />
+      </mesh>
+
+      {/* Side wall (left) */}
+      <mesh position={[-3, 1.5, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[6, 3]} />
+        <meshStandardMaterial color="#f5f7fa" roughness={0.95} />
       </mesh>
 
       <Rig>

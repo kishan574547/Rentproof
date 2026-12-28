@@ -96,3 +96,13 @@ export async function refreshTokens(refreshToken: string): Promise<RefreshedToke
     refreshToken: String(data.refresh_token ?? refreshToken),
   };
 }
+
+/** Exchange a Google OAuth code for Firebase tokens. */
+export async function signInWithGoogle(oauthCode: string): Promise<TokenPair> {
+  const data = await postJson(`${authBase()}/accounts:signInWithIdp?key=${env.FIREBASE_WEB_API_KEY}`, {
+    requestUri: `${env.PUBLIC_URL}/auth/google/callback`,
+    postBody: `id_token=${oauthCode}`,
+    returnSecureToken: true,
+    returnIdpCredential: true,
+  });
+}

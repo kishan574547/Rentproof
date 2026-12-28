@@ -15,6 +15,9 @@ const envSchema = z.object({
   // Comma-separated allowed origins for CORS.
   CLIENT_ORIGINS: z.string().default("http://localhost:5173"),
 
+  // Public URL for OAuth redirect callbacks (must match Firebase OAuth config)
+  PUBLIC_URL: z.string().default("http://localhost:5173"),
+
   // Firebase Web API key — used server-side for the Identity Toolkit
   // REST API (sign-up / login / password reset). With the Auth
   // emulator any non-empty string works.

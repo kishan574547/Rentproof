@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import BackButton from "../components/BackButton";
+import { motion, AnimatePresence } from "framer-motion";
+import InnerPageShell from "../components/ui/InnerPageShell";
+import Card from "../components/ui/Card";
+import Button from "../components/ui/Button";
+import LoadingSkeleton from "../components/ui/LoadingSkeleton";
 import { api, ApiClientError } from "../lib/api";
 import { formatINR } from "../lib/format";
 import type { SettlementResponse } from "../lib/types";
-import { Download, AlertTriangle, FileText, Loader2 } from "lucide-react";
+import { Download, AlertTriangle, FileText, CheckCircle, XCircle } from "lucide-react";
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiClientError ? e.message : fallback;
@@ -43,112 +47,198 @@ export default function Settlement() {
 
   if (error && !data) {
     return (
-      <div>
-        <BackButton fallback={`/tenancies/${id}`} />
-        <div className="bg-coral-soft border border-coral/20 rounded-2xl p-6 text-coral text-sm">{error}</div>
-      </div>
+      <InnerPageShell title="Error" subtitle="Could not load settlement.">
+        <Card className="p-8">
+          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error}</p>
+        </Card>
+      </InnerPageShell>
     );
   }
-  if (!data) return <div className="h-40 rounded-2xl bg-white border border-navy/10 animate-pulse" />;
+
+  if (!data) {
+    return (
+      <InnerPageShell>
+        <LoadingSkeleton className="h-12 mb-6" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <LoadingSkeleton className="h-24" />
+          <LoadingSkeleton className="h-24" />
+          <LoadingSkeleton className="h-24" />
+          <LoadingSkeleton className="h-24" />
+        </div>
+        <LoadingSkeleton className="h-64" />
+      </InnerPageShell>
+    );
+  }
 
   const { summary: s, deductions } = data;
 
   return (
-    <div className="max-w-3xl">
-      <BackButton fallback={`/tenancies/${id}`} />
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-navy">Settlement</h1>
-          <p className="text-navy-soft text-sm mt-1">Deposit, deductions and what's left.</p>
-        </div>
-        <button
-          onClick={downloadPdf}
-          disabled={downloading}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-navy text-white text-sm font-semibold px-4 py-2.5 hover:bg-navy-soft disabled:opacity-50"
+    <InnerPageShell
+      title="Settlement"
+      subtitle="Deposit, deductions and what's left."
+      actions={
+        <Button onClick={downloadPdf} disabled={downloading} loading={downloading}>
+          <Download size={16} className="inline mr-1" />
+          {downloading ? "Generating…" : "Download PDF"}
+        </Button>
+      }
+    >
+      <div className="max-w-4xl space-y-6">
+        {/* Unresolved disputes warning */}
+        <AnimatePresence>
+          {s.hasUnresolvedDisputes && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-xl bg-coral-soft border border-coral/25 px-5 py-4 text-sm text-navy flex items-start gap-3"
+            >
+              <AlertTriangle size={18} className="text-coral shrink-0 mt-0.5" />
+              <span>
+                Unresolved disputes remain — proposed and disputed amounts are shown separately and are
+                <strong> not</strong> included in the balance below.
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Money summary */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="grid grid-cols-2 lg:grid-cols-4 gap-4"
         >
-          {downloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-          Download PDF
-        </button>
-      </div>
+          <Card className="p-5">
+            <div className="flex items-center gap-2 text-navy-soft mb-2">
+              <FileText size={16} />
+              <p className="text-xs font-semibold uppercase tracking-wide">Deposit</p>
+            </div>
+            <p className="font-display font-bold text-2xl text-navy">{formatINR(s.depositPaise)}</p>
+          </Card>
 
-      {error && <p className="text-sm text-coral mt-3">{error}</p>}
+          <Card className="p-5">
+            <div className="flex items-center gap-2 text-coral mb-2">
+              <XCircle size={16} />
+              <p className="text-xs font-semibold uppercase tracking-wide">Accepted deductions</p>
+            </div>
+            <p className="font-display font-bold text-2xl text-coral">−{formatINR(s.acceptedDeductionsPaise)}</p>
+          </Card>
 
-      {s.hasUnresolvedDisputes && (
-        <div className="mt-4 rounded-xl bg-coral-soft border border-coral/25 px-4 py-3 text-sm text-navy flex items-start gap-2">
-          <AlertTriangle size={16} className="text-coral shrink-0 mt-0.5" />
-          <span>
-            Unresolved disputes remain — proposed and disputed amounts are shown separately and are
-            <strong> not</strong> included in the balance below.
-          </span>
-        </div>
-      )}
+          <Card className="p-5">
+            <div className="flex items-center gap-2 text-gold mb-2">
+              <AlertTriangle size={16} />
+              <p className="text-xs font-semibold uppercase tracking-wide">Disputed</p>
+            </div>
+            <p className="font-display font-bold text-2xl text-gold">{formatINR(s.disputedDeductionsPaise)}</p>
+          </Card>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
-        <div className="bg-white rounded-2xl border border-navy/10 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70">Deposit</p>
-          <p className="font-display font-bold text-lg text-navy mt-1">{formatINR(s.depositPaise)}</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-navy/10 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70">Accepted deductions</p>
-          <p className="font-display font-bold text-lg text-coral mt-1">−{formatINR(s.acceptedDeductionsPaise)}</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-navy/10 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70">Disputed</p>
-          <p className="font-display font-bold text-lg text-gold mt-1">{formatINR(s.disputedDeductionsPaise)}</p>
-        </div>
-        <div className={`rounded-2xl border p-4 ${s.balancePaise >= 0 ? "bg-teal-soft/60 border-teal/30" : "bg-coral-soft border-coral/30"}`}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70">Balance</p>
-          <p className={`font-display font-bold text-lg mt-1 ${s.balancePaise >= 0 ? "text-teal" : "text-coral"}`}>
-            {formatINR(s.balancePaise)}
+          <motion.div
+            animate={s.balancePaise >= 0 ? { scale: [1, 1.02, 1] } : {}}
+            transition={{ duration: 0.3 }}
+            className={`rounded-2xl border p-5 ${s.balancePaise >= 0 ? "bg-gradient-to-br from-teal-soft to-teal-soft/50 border-teal/30" : "bg-gradient-to-br from-coral-soft to-coral-soft/50 border-coral/30"}`}
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <CheckCircle size={16} className={s.balancePaise >= 0 ? "text-teal" : "text-coral"} />
+              <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft">Balance</p>
+            </div>
+            <p className={`font-display font-bold text-2xl ${s.balancePaise >= 0 ? "text-teal" : "text-coral"}`}>
+              {formatINR(s.balancePaise)}
+            </p>
+            <p className="text-xs text-navy-soft/70 mt-1">
+              {s.balancePaise >= 0 ? "Refundable to tenant" : "Owed by tenant"}
+            </p>
+          </motion.div>
+        </motion.div>
+
+        {/* Excess warning */}
+        <AnimatePresence>
+          {s.deductionsAboveDepositPaise > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-xl bg-gold/10 border border-gold/30 px-5 py-4 text-sm text-navy flex items-start gap-3"
+            >
+              <AlertTriangle size={18} className="text-gold shrink-0 mt-0.5" />
+              <span>
+                Accepted deductions exceed the deposit by{" "}
+                <strong>{formatINR(s.deductionsAboveDepositPaise)}</strong>. That excess is shown
+                separately — RentProof never moves money, so agree on it directly.
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {s.proposedDeductionsPaise > 0 && (
+          <p className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3">
+            {formatINR(s.proposedDeductionsPaise)} is still awaiting the tenant's response.
           </p>
-        </div>
-      </div>
-
-      {s.deductionsAboveDepositPaise > 0 && (
-        <div className="mt-4 rounded-xl bg-gold/10 border border-gold/30 px-4 py-3 text-sm text-navy">
-          Accepted deductions exceed the deposit by{" "}
-          <strong>{formatINR(s.deductionsAboveDepositPaise)}</strong>. That excess is shown
-          separately — RentProof never moves money, so agree on it directly.
-        </div>
-      )}
-      {s.proposedDeductionsPaise > 0 && (
-        <p className="text-sm text-navy-soft mt-3">
-          {formatINR(s.proposedDeductionsPaise)} is still awaiting the tenant's response.
-        </p>
-      )}
-
-      <h2 className="font-display font-semibold text-lg text-navy mt-8 mb-3">Deductions</h2>
-      <div className="space-y-3">
-        {deductions.length === 0 && (
-          <div className="bg-white rounded-2xl border border-dashed border-navy/20 p-8 text-center text-sm text-navy-soft">
-            No deductions proposed.
-          </div>
         )}
-        {deductions.map((d) => (
-          <div key={d.id} className="bg-white rounded-xl border border-navy/10 p-4 flex items-start justify-between gap-3">
-            <div>
-              <p className="font-semibold text-navy text-sm">{d.description}</p>
-              <p className="text-xs text-navy-soft mt-0.5">{d.reason}</p>
-              {d.status === "disputed" && d.tenantNote && (
-                <p className="text-xs text-coral mt-1">Tenant disputes: “{d.tenantNote}”</p>
-              )}
-            </div>
-            <div className="text-right shrink-0">
-              <p className="font-display font-bold text-navy">{formatINR(d.amountPaise)}</p>
-              <p className={`text-xs font-semibold ${d.status === "accepted" ? "text-teal" : d.status === "disputed" ? "text-coral" : "text-navy-soft"}`}>
-                {d.status === "proposed" ? "Awaiting tenant" : d.status}
-              </p>
-            </div>
-          </div>
-        ))}
-      </div>
 
-      <div className="mt-8 flex items-center gap-2 text-xs text-navy-soft/70">
-        <FileText size={13} />
-        The PDF includes every deduction, its status and the final balance — unresolved disputes
-        are clearly marked inside it.
+        {/* Deductions list */}
+        <div>
+          <h2 className="font-display font-semibold text-xl text-navy mb-4">Deductions</h2>
+          <div className="space-y-3">
+            {deductions.length === 0 && (
+              <Card className="p-12 text-center">
+                <div className="w-16 h-16 rounded-full bg-teal-soft grid place-items-center mx-auto mb-4">
+                  <CheckCircle size={32} className="text-teal" />
+                </div>
+                <p className="font-display font-semibold text-navy mb-2">No deductions</p>
+                <p className="text-sm text-navy-soft">No deductions have been proposed for this tenancy.</p>
+              </Card>
+            )}
+            {deductions.map((d, idx) => (
+              <motion.div
+                key={d.id}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: idx * 0.05 }}
+              >
+                <Card className="p-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1">
+                      <p className="font-semibold text-navy">{d.description}</p>
+                      <p className="text-sm text-navy-soft mt-1">{d.reason}</p>
+                      {d.status === "disputed" && d.tenantNote && (
+                        <p className="text-sm text-coral mt-2 bg-coral-soft rounded-lg px-3 py-2">
+                          Tenant disputes: "{d.tenantNote}"
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-display font-bold text-lg text-navy">{formatINR(d.amountPaise)}</p>
+                      <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold mt-1 ${
+                        d.status === "accepted"
+                          ? "bg-teal-soft text-teal"
+                          : d.status === "disputed"
+                          ? "bg-coral-soft text-coral"
+                          : "bg-amber-soft text-amber-600"
+                      }`}>
+                        {d.status === "proposed" ? "Awaiting tenant" : d.status}
+                      </span>
+                    </div>
+                  </div>
+                </Card>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+
+        {/* PDF info */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.3 }}
+          className="flex items-center gap-3 text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-5 py-4"
+        >
+          <FileText size={20} className="text-teal flex-shrink-0" />
+          <p>
+            The PDF includes every deduction, its status and the final balance — unresolved disputes
+            are clearly marked inside it.
+          </p>
+        </motion.div>
       </div>
-    </div>
+    </InnerPageShell>
   );
 }
-
