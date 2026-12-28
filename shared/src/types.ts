@@ -46,7 +46,7 @@ export type InvitationStatus = "active" | "accepted" | "expired" | "revoked";
 //   rooms/{roomId}                     (top-level; has tenancyId)
 //   items/{itemId}                     (top-level; has roomId + tenancyId)
 //   photos/{photoId}                   (top-level; has itemId + tenancyId)
-//   tenancies/{tenancyId}/responses/{responseId}
+//   responses/{responseId}               (top-level; append-only versions)
 //   tenancies/{tenancyId}/deductions/{deductionId}
 //   tenancies/{tenancyId}/audit_log/{logId}
 //   tenancies/{tenancyId}/move_out/{itemId}   (move-out capture per item)
@@ -149,6 +149,7 @@ export interface Response {
   updatedAt: string;
   // Append-only: a new response version gets a new doc id
   // (id = `${itemId}_${reviewerId}_${seq}`). Never edited in place.
+  seq: number; // 0,1,2… per (itemId, reviewerId) — higher wins
 }
 
 /** Move-out photo entry for one item (reuses Photo shape). */

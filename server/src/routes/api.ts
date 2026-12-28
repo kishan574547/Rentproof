@@ -6,6 +6,7 @@ import { tenanciesRouter } from "./tenancies";
 import { invitationsRouter } from "./invitations";
 import { checklistRouter } from "./checklist";
 import { photosRouter } from "./photos";
+import { reviewRouter } from "./review";
 
 export const apiRouter = Router();
 
@@ -25,5 +26,6 @@ apiRouter.use("/tenancies", tenanciesRouter);
 apiRouter.use("/invitations", invitationsRouter);
 apiRouter.use("/", checklistRouter);
 apiRouter.use("/", photosRouter);
+apiRouter.use("/", reviewRouter);
 
 export { authRouter };

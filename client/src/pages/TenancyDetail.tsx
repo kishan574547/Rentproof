@@ -91,6 +91,15 @@ export default function TenancyDetail() {
         </div>
       </div>
 
+      {["awaiting_owner_review", "move_in_disputed", "move_in_locked"].includes(tenancy.status) && (
+        <Link
+          to={`/tenancies/${tenancy.id}/review`}
+          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-navy/20 text-navy text-sm font-semibold px-5 py-3 hover:border-teal hover:text-teal transition-colors"
+        >
+          <ClipboardList size={16} /> {tenancy.status === "move_in_locked" ? "View review" : "Review checklist"}
+        </Link>
+      )}
+
       {["move_in_open", "awaiting_owner_review", "move_in_disputed", "move_in_locked", "move_out_open", "deductions_open", "settled"].includes(tenancy.status) && (
         <Link
           to={`/tenancies/${tenancy.id}/checklist`}

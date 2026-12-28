@@ -47,6 +47,12 @@ export interface ChecklistPhoto {
 export interface ChecklistItem extends Omit<Item, "id"> {
   id: string;
   photos: ChecklistPhoto[];
+  latestOwnerResponse: {
+    status: string;
+    note: string | null;
+    proposedCondition: ItemCondition | null;
+    createdAt: string;
+  } | null;
 }
 
 export interface ChecklistRoom extends Omit<Room, "id"> {

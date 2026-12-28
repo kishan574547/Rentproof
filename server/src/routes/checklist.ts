@@ -57,11 +57,21 @@ checklistRouter.get(
   asyncHandler(async (req, res) => {
     const ctx = await tenancyCtx(req.params.id, uid(req));
     const db = getDb();
-    const [roomsSnap, itemsSnap, photosSnap] = await Promise.all([
+    const [roomsSnap, itemsSnap, photosSnap, responsesSnap] = await Promise.all([
       db.collection("rooms").where("tenancyId", "==", ctx.tenancy.id).get(),
       db.collection("items").where("tenancyId", "==", ctx.tenancy.id).get(),
       db.collection("photos").where("tenancyId", "==", ctx.tenancy.id).where("phase", "==", "move_in").get(),
+      db.collection("responses").where("tenancyId", "==", ctx.tenancy.id).get(),
     ]);
+
+    // Latest owner response per item (highest seq wins).
+    const ownerLatest = new Map<string, Record<string, unknown>>();
+    for (const d of responsesSnap.docs) {
+      const r = d.data();
+      if (r.reviewerRole !== "owner") continue;
+      const cur = ownerLatest.get(r.itemId);
+      if (!cur || (r.seq ?? 0) > (cur.seq as number)) ownerLatest.set(r.itemId, r);
+    }
 
     const photosByItem = new Map<string, unknown[]>();
     for (const d of photosSnap.docs) {
@@ -81,7 +91,19 @@ checklistRouter.get(
     for (const d of itemsSnap.docs) {
       const item = { id: d.id, ...(d.data() as Omit<Item, "id">) } as Item & { id: string };
       const list = itemsByRoom.get(item.roomId) ?? [];
-      list.push({ ...item, photos: photosByItem.get(d.id) ?? [] });
+      const ownerResp = ownerLatest.get(d.id);
+      list.push({
+        ...item,
+        photos: photosByItem.get(d.id) ?? [],
+        latestOwnerResponse: ownerResp
+          ? {
+              status: ownerResp.status,
+              note: ownerResp.note ?? null,
+              proposedCondition: ownerResp.proposedCondition ?? null,
+              createdAt: ownerResp.createdAt,
+            }
+          : null,
+      });
       itemsByRoom.set(item.roomId, list);
     }
 
@@ -250,12 +272,24 @@ checklistRouter.post(
     assertTenantEditable(ctx);
 
     const db = getDb();
-    const [roomsSnap, itemsSnap] = await Promise.all([
+    const [roomsSnap, itemsSnap, responsesSnap] = await Promise.all([
       db.collection("rooms").where("tenancyId", "==", ctx.tenancy.id).get(),
       db.collection("items").where("tenancyId", "==", ctx.tenancy.id).get(),
+      db.collection("responses").where("tenancyId", "==", ctx.tenancy.id).get(),
     ]);
     if (roomsSnap.empty || itemsSnap.empty) {
       throw conflict("Add at least one room and one item before submitting", "CHECKLIST_EMPTY");
+    }
+
+    // The tenant's submission IS their acceptance of each item's
+    // recorded condition — written as append-only responses, one new
+    // seq per item per submit (so resubmits after disputes supersede).
+    const tenantSeq = new Map<string, number>();
+    for (const d of responsesSnap.docs) {
+      const r = d.data();
+      if (r.reviewerId === uid(req)) {
+        tenantSeq.set(r.itemId, Math.max(tenantSeq.get(r.itemId) ?? 0, r.seq + 1));
+      }
     }
 
     const now = new Date().toISOString();
@@ -263,6 +297,21 @@ checklistRouter.post(
     roomsSnap.docs.forEach((d) => {
       if (!d.data().submittedAt) batch.update(d.ref, { submittedAt: now });
     });
+    for (const d of itemsSnap.docs) {
+      const item = d.data();
+      const seq = tenantSeq.get(d.id) ?? 0;
+      batch.set(db.collection("responses").doc(`${d.id}_${uid(req)}_${seq}`), {
+        tenancyId: ctx.tenancy.id,
+        itemId: d.id,
+        roomId: item.roomId,
+        reviewerId: uid(req),
+        reviewerRole: "tenant",
+        status: "accepted",
+        seq,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
     batch.update(db.collection("tenancies").doc(ctx.tenancy.id), {
       status: "awaiting_owner_review",
       updatedAt: now,

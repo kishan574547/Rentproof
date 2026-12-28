@@ -11,6 +11,7 @@ import Tenancies from "./pages/Tenancies";
 import TenancyNew from "./pages/TenancyNew";
 import TenancyDetail from "./pages/TenancyDetail";
 import Checklist from "./pages/Checklist";
+import Review from "./pages/Review";
 import Profile from "./pages/Profile";
 import NoAccess from "./pages/NoAccess";
 import NotFound from "./pages/NotFound";
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="/tenancies/new" element={<TenancyNew />} />
           <Route path="/tenancies/:id" element={<TenancyDetail />} />
           <Route path="/tenancies/:id/checklist" element={<Checklist />} />
+          <Route path="/tenancies/:id/review" element={<Review />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/no-access" element={<NoAccess />} />
         </Route>
