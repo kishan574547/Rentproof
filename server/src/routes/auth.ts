@@ -38,6 +38,7 @@ function mapAuthError(err: unknown): never {
       case "WEAK_PASSWORD":
         throw new ApiError(400, "WEAK_PASSWORD", "Password is too weak");
       default:
+        console.error(`Unexpected Firebase Auth error: ${err.firebaseCode} (http ${err.status})`);
         throw new ApiError(400, "AUTH_FAILED", "Authentication failed");
     }
   }

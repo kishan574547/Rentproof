@@ -269,6 +269,10 @@ checklistRouter.post(
   requireAuth,
   asyncHandler(async (req, res) => {
     const ctx = await tenancyCtx(req.params.id, uid(req));
+    // Duplicate submit is harmless — report current state, don't error.
+    if (ctx.tenancy.status === "awaiting_owner_review") {
+      return res.json({ ok: true, status: "awaiting_owner_review", unchanged: true });
+    }
     assertTenantEditable(ctx);
 
     const db = getDb();

@@ -47,8 +47,12 @@ app.use("/api", (_req, res) => {
 
 app.use(errorHandler);
 
-app.listen(env.PORT, () => {
-  console.log(`RentProof API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
-});
+// Only listen when actually serving — tests import `app` with
+// NODE_ENV=test and never bind a port.
+if (process.env.NODE_ENV !== "test") {
+  app.listen(env.PORT, () => {
+    console.log(`RentProof API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+  });
+}
 
 export default app;

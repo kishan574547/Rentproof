@@ -25,7 +25,7 @@ interface TokenPair {
   localId: string;
 }
 
-async function postJson(url: string, body: Record<string, string>): Promise<Record<string, unknown>> {
+async function postJson(url: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -59,7 +59,7 @@ export async function signUp(email: string, password: string): Promise<TokenPair
   const data = await postJson(`${authBase()}/accounts:signUp?key=${env.FIREBASE_WEB_API_KEY}`, {
     email,
     password,
-    returnSecureToken: "true",
+    returnSecureToken: true,
   });
   return toTokenPair(data);
 }
@@ -68,7 +68,7 @@ export async function signIn(email: string, password: string): Promise<TokenPair
   const data = await postJson(`${authBase()}/accounts:signInWithPassword?key=${env.FIREBASE_WEB_API_KEY}`, {
     email,
     password,
-    returnSecureToken: "true",
+    returnSecureToken: true,
   });
   return toTokenPair(data);
 }

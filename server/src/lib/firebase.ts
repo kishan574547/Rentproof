@@ -21,7 +21,7 @@ export function getFirebaseApp(): admin.app.App {
       });
     } else {
       // Emulator mode (or GOOGLE_APPLICATION_CREDENTIALS on Render).
-      app = admin.initializeApp({ projectId: "demo-rentproof" });
+      app = admin.initializeApp({ projectId: env.FIREBASE_PROJECT_ID });
     }
   }
   return app;
@@ -31,6 +31,16 @@ export function getAuth() {
   return getFirebaseApp().auth();
 }
 
+let dbConfigured = false;
+
 export function getDb() {
-  return getFirebaseApp().firestore();
+  const db = getFirebaseApp().firestore();
+  // Firestore rejects documents containing `undefined` values; optional
+  // fields are simply omitted by routes, but this keeps stray undefineds
+  // from turning into 500s.
+  if (!dbConfigured) {
+    db.settings({ ignoreUndefinedProperties: true });
+    dbConfigured = true;
+  }
+  return db;
 }

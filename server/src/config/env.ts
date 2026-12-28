@@ -23,6 +23,7 @@ const envSchema = z.object({
   // Firebase Admin — either a full service-account JSON string, or the
   // emulators (which need no credentials at all).
   FIREBASE_SERVICE_ACCOUNT: z.string().optional(),
+  FIREBASE_PROJECT_ID: z.string().default("demo-rentproof"),
   FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
   FIRESTORE_EMULATOR_HOST: z.string().optional(),
 

@@ -25,3 +25,6 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# 3D model selection previews (source material, not shipped)
+design-assets/model-previews/
