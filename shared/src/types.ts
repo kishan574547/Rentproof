@@ -43,9 +43,9 @@ export type InvitationStatus = "active" | "accepted" | "expired" | "revoked";
 //   profiles/{uid}
 //   tenancies/{tenancyId}
 //   invitations/{invitationId}
-//   tenancies/{tenancyId}/rooms/{roomId}
-//   rooms/{roomId}/items/{itemId}   (subcollection of room doc above)
-//   items/{itemId}/photos/{photoId} (subcollection of item doc)
+//   rooms/{roomId}                     (top-level; has tenancyId)
+//   items/{itemId}                     (top-level; has roomId + tenancyId)
+//   photos/{photoId}                   (top-level; has itemId + tenancyId)
 //   tenancies/{tenancyId}/responses/{responseId}
 //   tenancies/{tenancyId}/deductions/{deductionId}
 //   tenancies/{tenancyId}/audit_log/{logId}
@@ -101,6 +101,7 @@ export interface Item {
   id: string;
   roomId: string;
   tenancyId: string; // denormalized for easy permission checks
+  roomName?: string; // denormalized for display without extra reads
   name: string; // e.g. "Wall — north side", "Fridge"
   condition: ItemCondition;
   note?: string; // free text, max ~500 chars enforced by Zod

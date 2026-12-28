@@ -4,6 +4,8 @@ import { csrfGuard } from "../middleware/csrf";
 import { authRouter } from "./auth";
 import { tenanciesRouter } from "./tenancies";
 import { invitationsRouter } from "./invitations";
+import { checklistRouter } from "./checklist";
+import { photosRouter } from "./photos";
 
 export const apiRouter = Router();
 
@@ -21,5 +23,7 @@ apiRouter.use(
 // Everything below requires a valid session cookie.
 apiRouter.use("/tenancies", tenanciesRouter);
 apiRouter.use("/invitations", invitationsRouter);
+apiRouter.use("/", checklistRouter);
+apiRouter.use("/", photosRouter);
 
 export { authRouter };

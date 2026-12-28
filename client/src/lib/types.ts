@@ -1,4 +1,4 @@
-import type { Tenancy, Role, Invitation } from "@rentproof/shared";
+import type { Tenancy, Role, Invitation, Room, Item, ItemCondition } from "@rentproof/shared";
 
 /** Shapes returned by our own /api endpoints (server adds `role`, etc.). */
 
@@ -33,3 +33,38 @@ export interface CreateTenancyResponse {
   tenancy: Tenancy & { id: string };
   invite: Invitation & { id: string };
 }
+
+// ── Checklist ────────────────────────────────────────────────────
+export interface ChecklistPhoto {
+  id: string;
+  phase: string;
+  contentType: string;
+  byteSize: number;
+  uploadedAt: string;
+  sha256: string;
+}
+
+export interface ChecklistItem extends Omit<Item, "id"> {
+  id: string;
+  photos: ChecklistPhoto[];
+}
+
+export interface ChecklistRoom extends Omit<Room, "id"> {
+  id: string;
+  items: ChecklistItem[];
+}
+
+export interface ChecklistResponse {
+  tenancy: Tenancy & { id: string };
+  role: Role;
+  editable: boolean;
+  rooms: ChecklistRoom[];
+}
+
+export const CONDITION_OPTIONS: { value: ItemCondition; label: string }[] = [
+  { value: "excellent", label: "Excellent" },
+  { value: "good", label: "Good" },
+  { value: "fair", label: "Fair" },
+  { value: "poor", label: "Poor" },
+  { value: "damaged", label: "Damaged" },
+];

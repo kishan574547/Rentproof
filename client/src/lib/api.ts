@@ -45,3 +45,38 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
   }
   return data as T;
 }
+
+/**
+ * Multipart upload (photos). Sends the session cookie + CSRF header
+ * like api(), but lets the browser set the multipart boundary.
+ */
+export async function uploadFile<T = unknown>(
+  path: string,
+  file: Blob,
+  fields?: Record<string, string>,
+): Promise<T> {
+  const form = new FormData();
+  form.append("file", file, file instanceof File ? file.name : "photo.jpg");
+  for (const [k, v] of Object.entries(fields ?? {})) form.append(k, v);
+
+  const headers: Record<string, string> = {};
+  const csrf = getCookie("rp_csrf");
+  if (csrf) headers["x-csrf-token"] = csrf;
+
+  const res = await fetch(`/api${path}`, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: form,
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    throw new ApiClientError(
+      res.status,
+      String(data.code ?? "ERROR"),
+      String(data.error ?? "Upload failed"),
+      data,
+    );
+  }
+  return data as T;
+}

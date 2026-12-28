@@ -6,7 +6,8 @@ import { api, ApiClientError } from "../lib/api";
 import { formatINR } from "../lib/format";
 import type { TenancyDetailResponse } from "../lib/types";
 import type { Invitation } from "@rentproof/shared";
-import { Copy, Check, Link2 } from "lucide-react";
+import { Copy, Check, Link2, ClipboardList } from "lucide-react";
+import { Link } from "react-router-dom";
 
 export default function TenancyDetail() {
   const { id } = useParams<{ id: string }>();
@@ -89,6 +90,15 @@ export default function TenancyDetail() {
           </p>
         </div>
       </div>
+
+      {["move_in_open", "awaiting_owner_review", "move_in_disputed", "move_in_locked", "move_out_open", "deductions_open", "settled"].includes(tenancy.status) && (
+        <Link
+          to={`/tenancies/${tenancy.id}/checklist`}
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-navy text-white text-sm font-semibold px-5 py-3 hover:bg-navy-soft transition-colors"
+        >
+          <ClipboardList size={16} /> Move-in checklist
+        </Link>
+      )}
 
       {tenancy.status === "pending_invite" && inviteUrl && (
         <div className="mt-6 bg-white rounded-2xl border border-gold/40 p-5">
