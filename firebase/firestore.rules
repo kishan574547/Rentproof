@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// RentProof security model:
+//   ALL data access goes through the Express backend, which uses the
+//   Firebase Admin SDK. The Admin SDK bypasses these rules entirely.
+//   The browser never reads or writes Firestore directly, so we deny
+//   every client-side operation unconditionally. If a route is ever
+//   missing a permission check, this is the safety net.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
