@@ -180,7 +180,7 @@ function ItemCard({
 
       {/* Photos */}
       <div className="mt-3 flex flex-wrap gap-2">
-        {item.photos.map((p) => (
+        {item.photos.filter((p) => p.phase === "move_in").map((p) => (
           <div key={p.id} className="relative group">
             <img
               src={`/api/photos/${p.id}/image`}

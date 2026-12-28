@@ -45,12 +45,14 @@ photosRouter.post(
     const phase = z.enum(["move_in", "move_out"]).parse(req.query.phase ?? "move_in");
     const ctx = await tenancyCtx(item.tenancyId, uid(req));
 
-    // Photos are part of the checklist evidence — tenant uploads while
-    // the relevant phase is still open. (Move-out phase rules tighten
-    // in phase 5; for now both phases require an editable tenancy.)
+    // Photos are part of the evidence trail — tenant uploads while the
+    // relevant phase is still open.
     if (ctx.role !== "tenant") throw forbidden("Only the tenant uploads photos");
     if (phase === "move_in" && !EDITABLE.has(ctx.tenancy.status)) {
       throw new ApiError(409, "CHECKLIST_LOCKED", "Move-in photos can no longer be added");
+    }
+    if (phase === "move_out" && ctx.tenancy.status !== "move_out_open") {
+      throw new ApiError(409, "INVALID_STATE", "Move-out photos can only be added while move-out is open");
     }
     if (!req.file) throw new ApiError(400, "NO_FILE", "No image file provided");
 
@@ -133,7 +135,14 @@ photosRouter.delete(
     if (!snap.exists) throw notFound("Photo not found");
     const photo = snap.data() as Photo;
     const ctx = await tenancyCtx(photo.tenancyId, uid(req));
-    assertTenantEditable(ctx);
+    if (ctx.role !== "tenant") throw forbidden("Only the tenant deletes photos");
+    const deletable =
+      photo.phase === "move_in"
+        ? EDITABLE.has(ctx.tenancy.status)
+        : ctx.tenancy.status === "move_out_open";
+    if (!deletable) {
+      throw new ApiError(409, "LOCKED", "Photos can no longer be deleted in this state");
+    }
 
     await getDb().collection("photos").doc(photo.id).delete();
     await destroyPhoto(photo.cloudinaryPublicId);

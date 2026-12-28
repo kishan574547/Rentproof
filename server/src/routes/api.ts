@@ -7,6 +7,7 @@ import { invitationsRouter } from "./invitations";
 import { checklistRouter } from "./checklist";
 import { photosRouter } from "./photos";
 import { reviewRouter } from "./review";
+import { settlementRouter } from "./settlement";
 
 export const apiRouter = Router();
 
@@ -27,5 +28,6 @@ apiRouter.use("/invitations", invitationsRouter);
 apiRouter.use("/", checklistRouter);
 apiRouter.use("/", photosRouter);
 apiRouter.use("/", reviewRouter);
+apiRouter.use("/", settlementRouter);
 
 export { authRouter };

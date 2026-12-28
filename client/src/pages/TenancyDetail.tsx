@@ -100,6 +100,35 @@ export default function TenancyDetail() {
         </Link>
       )}
 
+      {["move_in_locked", "move_out_open", "deductions_open", "settled"].includes(tenancy.status) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            to={`/tenancies/${tenancy.id}/move-out`}
+            className="inline-flex items-center gap-2 rounded-xl border border-navy/20 text-navy text-sm font-semibold px-4 py-2.5 hover:border-teal hover:text-teal transition-colors"
+          >
+            <ClipboardList size={16} /> Move-out photos
+          </Link>
+          <Link
+            to={`/tenancies/${tenancy.id}/compare`}
+            className="inline-flex items-center gap-2 rounded-xl border border-navy/20 text-navy text-sm font-semibold px-4 py-2.5 hover:border-teal hover:text-teal transition-colors"
+          >
+            Compare
+          </Link>
+          <Link
+            to={`/tenancies/${tenancy.id}/deductions`}
+            className="inline-flex items-center gap-2 rounded-xl border border-navy/20 text-navy text-sm font-semibold px-4 py-2.5 hover:border-teal hover:text-teal transition-colors"
+          >
+            Deductions
+          </Link>
+          <Link
+            to={`/tenancies/${tenancy.id}/settlement`}
+            className="inline-flex items-center gap-2 rounded-xl bg-navy text-white text-sm font-semibold px-4 py-2.5 hover:bg-navy-soft transition-colors"
+          >
+            Settlement & PDF
+          </Link>
+        </div>
+      )}
+
       {["move_in_open", "awaiting_owner_review", "move_in_disputed", "move_in_locked", "move_out_open", "deductions_open", "settled"].includes(tenancy.status) && (
         <Link
           to={`/tenancies/${tenancy.id}/checklist`}

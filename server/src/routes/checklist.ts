@@ -60,7 +60,7 @@ checklistRouter.get(
     const [roomsSnap, itemsSnap, photosSnap, responsesSnap] = await Promise.all([
       db.collection("rooms").where("tenancyId", "==", ctx.tenancy.id).get(),
       db.collection("items").where("tenancyId", "==", ctx.tenancy.id).get(),
-      db.collection("photos").where("tenancyId", "==", ctx.tenancy.id).where("phase", "==", "move_in").get(),
+      db.collection("photos").where("tenancyId", "==", ctx.tenancy.id).get(),
       db.collection("responses").where("tenancyId", "==", ctx.tenancy.id).get(),
     ]);
 

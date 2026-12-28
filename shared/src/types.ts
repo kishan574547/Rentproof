@@ -194,6 +194,8 @@ export interface SettlementSummary {
   depositPaise: number;
   acceptedDeductionsPaise: number;
   disputedDeductionsPaise: number;
+  /** Deductions still awaiting the tenant's response. */
+  proposedDeductionsPaise: number;
   /** deposit - accepted deductions; can be negative if deductions exceed deposit */
   balancePaise: number;
   deductionsAboveDepositPaise: number; // portion beyond deposit, shown separately

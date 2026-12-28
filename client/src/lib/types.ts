@@ -1,4 +1,4 @@
-import type { Tenancy, Role, Invitation, Room, Item, ItemCondition } from "@rentproof/shared";
+import type { Tenancy, Role, Invitation, Room, Item, ItemCondition, Deduction, SettlementSummary } from "@rentproof/shared";
 
 /** Shapes returned by our own /api endpoints (server adds `role`, etc.). */
 
@@ -65,6 +65,12 @@ export interface ChecklistResponse {
   role: Role;
   editable: boolean;
   rooms: ChecklistRoom[];
+}
+
+export interface SettlementResponse {
+  summary: SettlementSummary;
+  deductions: (Deduction & { id: string })[];
+  role: Role;
 }
 
 export const CONDITION_OPTIONS: { value: ItemCondition; label: string }[] = [
