@@ -1,13 +1,25 @@
 import { Router } from "express";
-import { requireAuth } from "../middleware/auth";
+import rateLimit from "express-rate-limit";
+import { csrfGuard } from "../middleware/csrf";
+import { authRouter } from "./auth";
+import { tenanciesRouter } from "./tenancies";
+import { invitationsRouter } from "./invitations";
 
 export const apiRouter = Router();
 
-// Everything below requires a valid Firebase ID token.
-apiRouter.use(requireAuth);
+// CSRF check runs for every /api call — it self-skips safe methods
+// and requests that carry no session cookie (login, sign-up).
+apiRouter.use(csrfGuard);
 
-// Temporary probe route — proves auth works end-to-end.
-// Real tenancy/item/deduction routes are added in later phases.
-apiRouter.get("/me", (req, res) => {
-  res.json({ uid: req.user!.uid, email: req.user!.email ?? null });
-});
+// Auth endpoints get a stricter limiter — they are brute-force targets.
+apiRouter.use(
+  "/auth",
+  rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: "draft-7", legacyHeaders: false }),
+  authRouter,
+);
+
+// Everything below requires a valid session cookie.
+apiRouter.use("/tenancies", tenanciesRouter);
+apiRouter.use("/invitations", invitationsRouter);
+
+export { authRouter };

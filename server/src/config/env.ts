@@ -6,14 +6,19 @@ import { z } from "zod";
 /**
  * All server configuration is validated here at startup.
  * If a required variable is missing the server refuses to boot —
- * we never fall back to insecure defaults.
+ * we never fall back to insecure defaults, and we never print values.
  */
 const envSchema = z.object({
-  PORT: z.coerce.number().int().positive().default(4000),
+  PORT: z.coerce.number().int().positive().default(4100),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 
-  // Comma-separated allowed origins for CORS, e.g. "https://app.vercel.app,http://localhost:5173"
+  // Comma-separated allowed origins for CORS.
   CLIENT_ORIGINS: z.string().default("http://localhost:5173"),
+
+  // Firebase Web API key — used server-side for the Identity Toolkit
+  // REST API (sign-up / login / password reset). With the Auth
+  // emulator any non-empty string works.
+  FIREBASE_WEB_API_KEY: z.string().min(1, "FIREBASE_WEB_API_KEY is required"),
 
   // Firebase Admin — either a full service-account JSON string, or the
   // emulators (which need no credentials at all).
