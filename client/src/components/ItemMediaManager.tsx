@@ -70,6 +70,8 @@ export default function ItemMediaManager({
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
+  const [draggingOver, setDraggingOver] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fallbackCameraInputRef = useRef<HTMLInputElement>(null);
   const pendingRef = useRef<PendingUpload[]>([]);
@@ -388,20 +390,45 @@ export default function ItemMediaManager({
         )}
       </AnimatePresence>
 
-      {/* Action buttons: [Take photo] and [Upload photo/video] */}
+      {/* Action buttons & dropzone: [Upload photo/video] and [Take photo] */}
       {editable && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {/* Hidden file picker for photo/video */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDraggingOver(true);
+          }}
+          onDragLeave={() => setDraggingOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDraggingOver(false);
+            const files = Array.from(e.dataTransfer.files ?? []);
+            setRetakeTargetId(null);
+            files.forEach((f) => void startUpload(f));
+          }}
+          className={`rounded-xl border border-dashed p-3 transition-colors ${
+            draggingOver
+              ? "border-teal bg-teal-soft/50"
+              : photos.length === 0
+                ? "border-teal/35 bg-teal-soft/20"
+                : "border-navy/15 bg-white/70"
+          }`}
+        >
+          {/* Hidden file picker for photo/video (supports multiple files when not replacing) */}
           <input
             ref={fileInputRef}
             type="file"
+            multiple={!retakeTargetId}
             accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
             className="hidden"
             onChange={(e) => {
-              const f = e.target.files?.[0];
+              const files = Array.from(e.target.files ?? []);
               const replaceId = retakeTargetId ?? undefined;
               setRetakeTargetId(null);
-              if (f) void startUpload(f, replaceId);
+              if (replaceId && files[0]) {
+                void startUpload(files[0], replaceId);
+              } else {
+                files.forEach((f) => void startUpload(f));
+              }
               e.target.value = "";
             }}
           />
@@ -421,28 +448,32 @@ export default function ItemMediaManager({
             }}
           />
 
-          <button
-            type="button"
-            onClick={() => void openCamera()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal text-white text-xs font-semibold px-3.5 py-2 hover:bg-teal/90 transition-colors"
-          >
-            <Camera size={14} /> Take photo
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setRetakeTargetId(null);
+                  fileInputRef.current?.click();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-teal text-white text-xs font-semibold px-3.5 py-2 hover:bg-teal/90 shadow-2xs transition-colors"
+              >
+                <Upload size={14} /> Upload photo/video
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setRetakeTargetId(null);
-              fileInputRef.current?.click();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-navy/20 bg-white text-navy text-xs font-semibold px-3.5 py-2 hover:border-teal hover:text-teal transition-colors"
-          >
-            <Upload size={14} /> Upload photo/video
-          </button>
+              <button
+                type="button"
+                onClick={() => void openCamera()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-navy/20 bg-white text-navy text-xs font-semibold px-3.5 py-2 hover:border-teal hover:text-teal transition-colors"
+              >
+                <Camera size={14} /> Take photo
+              </button>
+            </div>
 
-          <span className="text-[11px] text-navy-soft/70">
-            JPG, PNG, WebP ≤ 10 MB · MP4, MOV ≤ 30s &amp; 50 MB
-          </span>
+            <span className="text-[11px] text-navy-soft/75">
+              Drop files or browse · JPG/PNG/WebP ≤ 10 MB · MP4/MOV ≤ 30s (50 MB)
+            </span>
+          </div>
         </div>
       )}
 

@@ -62,19 +62,20 @@ export default function InnerPageShell({
   };
 
   return (
-    <motion.main
+    <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.25 }}
-      className={`mx-auto px-6 py-8 ${maxWidth}`}
+      transition={{ duration: 0.22 }}
+      className={`mx-auto py-1 sm:py-2 ${maxWidth}`}
     >
       {/* Back button */}
       <motion.button
+        type="button"
         onClick={handleBack}
         whileHover={{ x: -2 }}
         transition={{ duration: 0.15 }}
-        className="mb-6 flex items-center gap-2 text-sm font-semibold text-navy-soft hover:text-navy transition-colors"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 -ml-2 text-sm font-semibold text-navy-soft hover:text-navy hover:bg-navy/5 transition-colors"
       >
         <ArrowLeft size={16} />
         Back
@@ -83,16 +84,16 @@ export default function InnerPageShell({
       {/* Page header */}
       {(title || subtitle || actions) && (
         <motion.div
-          initial={{ opacity: 0, y: -8 }}
+          initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
-          className="mb-8 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"
+          className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
         >
           <div>
             {title && <h1 className="font-display font-bold text-2xl sm:text-3xl text-navy">{title}</h1>}
             {subtitle && <p className="mt-1 text-sm text-navy-soft">{subtitle}</p>}
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
         </motion.div>
       )}
 
@@ -119,6 +120,6 @@ export default function InnerPageShell({
           </motion.div>
         </div>
       )}
-    </motion.main>
+    </motion.div>
   );
 }

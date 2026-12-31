@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Home, LayoutList, PlusCircle, Bell, User as UserIcon, LogOut, MessageSquare } from "lucide-react";
+import { Home, LayoutList, PlusCircle, Bell, User as UserIcon, LogOut, Sparkles } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { api } from "../lib/api";
 import ChatPanel, { useChatController } from "./ChatPanel";
 
 /**
  * Shared shell for all signed-in pages:
- *  - Desktop: Left side panel (one-column navigation + Chat drawer)
- *  - Phone: Top bar + bottom tabs + floating Chat Assistant button
+ *  - Desktop & Tablet: Clean left navigation sidebar + sidebar AI Assistant trigger + bottom-right SaaS AI pill & right slide-over drawer
+ *  - Phone: Top bar + bottom tabs + non-overlapping bottom-right AI Assistant button & sheet
  */
 export default function AppLayout() {
   const { user, logout } = useAuth();
@@ -54,34 +54,39 @@ export default function AppLayout() {
 
   return (
     <div className="min-h-screen relative overflow-x-hidden">
-      {/* Subtle animated ambient background orbs (disabled automatically under prefers-reduced-motion) */}
+      {/* Subtle animated ambient background orbs */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
         <div className="rp-ambient-orb-1 absolute -top-24 right-0 w-96 h-96 rounded-full bg-teal/8 blur-3xl" />
         <div className="rp-ambient-orb-2 absolute bottom-0 left-1/3 w-80 h-80 rounded-full bg-gold/8 blur-3xl" />
       </div>
 
-      {/* Desktop Left Side Panel (One-column navigation) */}
+      {/* Desktop Left Sidebar (lg+) */}
       <aside className="hidden lg:flex flex-col fixed inset-y-0 left-0 w-64 bg-white border-r border-navy/10 z-20">
-        {/* Logo */}
-        <div className="p-4 border-b border-navy/5">
-          <Link to="/tenancies" className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-lg bg-navy text-gold grid place-items-center font-display font-bold">
+        {/* Brand */}
+        <div className="px-5 py-4 border-b border-navy/5">
+          <Link to="/tenancies" className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-lg bg-navy text-gold grid place-items-center font-display font-bold shadow-xs">
               R
             </span>
-            <span className="font-display font-bold text-lg text-navy">RentProof</span>
+            <div>
+              <span className="font-display font-bold text-lg text-navy block leading-none">RentProof</span>
+              <span className="text-[10px] font-medium text-navy-soft/70">Deposit Evidence Suite</span>
+            </div>
           </Link>
         </div>
 
-        {/* One-column navigation */}
-        <nav className="flex-1 p-3 space-y-1" aria-label="Main navigation">
+        {/* Main Navigation */}
+        <nav className="flex-1 px-3 py-4 space-y-1" aria-label="Main navigation">
           {navItems.map(({ to, label, end, icon: Icon, badge }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
-                `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
-                  isActive ? "bg-teal-soft text-teal" : "text-navy-soft hover:bg-bg"
+                `relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all ${
+                  isActive
+                    ? "bg-teal-soft text-teal shadow-2xs"
+                    : "text-navy-soft hover:bg-bg hover:text-navy"
                 }`
               }
             >
@@ -96,25 +101,40 @@ export default function AppLayout() {
           ))}
         </nav>
 
-        {/* User info and logout at bottom */}
-        <div className="p-3 border-t border-navy/5 space-y-2">
-          <div className="px-3 py-2 rounded-lg bg-bg text-xs text-navy-soft">
-            <span className="block text-[10px] uppercase tracking-wide mb-0.5">Signed in as</span>
+        {/* Integrated AI Assistant Card + Account Footer */}
+        <div className="p-3 border-t border-navy/5 space-y-2.5">
+          <button
+            type="button"
+            onClick={() => setChatDrawerOpen(true)}
+            className="w-full flex items-center gap-3 rounded-xl border border-navy/10 bg-gradient-to-r from-navy to-navy-soft text-white px-3.5 py-2.5 text-left shadow-xs hover:shadow-md transition-all group"
+          >
+            <span className="w-8 h-8 rounded-lg bg-white/10 text-gold grid place-items-center shrink-0 group-hover:scale-105 transition-transform">
+              <Sparkles size={16} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold leading-tight">AI Assistant</span>
+              <span className="block text-[10px] text-white/70 truncate">Ask about steps &amp; balance</span>
+            </span>
+          </button>
+
+          <div className="px-3 py-2 rounded-xl bg-bg text-xs text-navy-soft border border-navy/5">
+            <span className="block text-[10px] uppercase tracking-wider text-navy-soft/70 mb-0.5">Signed in as</span>
             <span className="font-semibold text-navy truncate block">{user?.displayName ?? user?.email}</span>
           </div>
+
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-coral hover:bg-coral-soft transition-colors"
+            className="w-full flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold text-coral hover:bg-coral-soft transition-colors"
           >
-            <LogOut size={16} /> Log out
+            <LogOut size={15} /> Log out
           </button>
         </div>
       </aside>
 
-      {/* Tablet simplified sidebar (768-1023px) */}
-      <aside className="hidden md:flex lg:hidden flex-col fixed inset-y-0 left-0 w-48 bg-white border-r border-navy/10 z-20">
-        <div className="p-3 border-b border-navy/5">
+      {/* Tablet Sidebar (md to lg) */}
+      <aside className="hidden md:flex lg:hidden flex-col fixed inset-y-0 left-0 w-52 bg-white border-r border-navy/10 z-20">
+        <div className="p-3.5 border-b border-navy/5">
           <Link to="/tenancies" className="flex items-center gap-2">
             <span className="w-7 h-7 rounded-lg bg-navy text-gold grid place-items-center font-display font-bold text-sm">
               R
@@ -122,14 +142,14 @@ export default function AppLayout() {
             <span className="font-display font-bold text-base text-navy">RentProof</span>
           </Link>
         </div>
-        <nav className="flex-1 p-2 space-y-1" aria-label="Main navigation">
+        <nav className="flex-1 p-2.5 space-y-1" aria-label="Main navigation">
           {navItems.map(({ to, label, end, icon: Icon, badge }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
-                `relative flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${
+                `relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
                   isActive ? "bg-teal-soft text-teal" : "text-navy-soft hover:bg-bg"
                 }`
               }
@@ -137,58 +157,60 @@ export default function AppLayout() {
               <Icon size={16} className="shrink-0" />
               <span className="truncate">{label}</span>
               {badge > 0 && (
-                <span className="ml-auto rounded-full bg-coral text-white text-[9px] font-bold px-1 py-0.5">
+                <span className="ml-auto rounded-full bg-coral text-white text-[9px] font-bold px-1.5 py-0.5">
                   {badge > 9 ? "9+" : badge}
                 </span>
               )}
             </NavLink>
           ))}
         </nav>
-        <div className="p-2 border-t border-navy/5 space-y-1">
-          <div className="px-2 py-1.5 rounded-lg bg-bg text-[10px] text-navy-soft">
+        <div className="p-2.5 border-t border-navy/5 space-y-2">
+          <button
+            type="button"
+            onClick={() => setChatDrawerOpen(true)}
+            className="w-full flex items-center gap-2 rounded-lg bg-navy text-white px-2.5 py-2 text-xs font-semibold hover:bg-navy-soft transition-colors"
+          >
+            <Sparkles size={14} className="text-gold shrink-0" />
+            <span className="truncate">AI Assistant</span>
+          </button>
+          <div className="px-2.5 py-1.5 rounded-lg bg-bg text-[11px] text-navy-soft">
             <span className="font-semibold text-navy truncate block">{user?.displayName ?? user?.email}</span>
           </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold text-coral hover:bg-coral-soft transition-colors"
+            className="w-full flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-coral hover:bg-coral-soft transition-colors"
           >
             <LogOut size={14} /> Log out
           </button>
         </div>
       </aside>
 
-      {/* Desktop Chat Drawer (slides in from left beside menu) */}
-      <div className="hidden lg:block">
-        <ChatPanel variant="drawer" tenancyId={activeTenancyId} controller={chatController} open={chatDrawerOpen} onClose={() => setChatDrawerOpen(false)} />
+      {/* Desktop & Tablet Right-Side AI Assistant Drawer */}
+      <div className="hidden md:block">
+        <ChatPanel
+          variant="drawer"
+          tenancyId={activeTenancyId}
+          controller={chatController}
+          open={chatDrawerOpen}
+          onClose={() => setChatDrawerOpen(false)}
+        />
       </div>
 
-      {/* Tablet Chat Drawer */}
-      <div className="hidden md:block lg:hidden">
-        <ChatPanel variant="drawer" tenancyId={activeTenancyId} controller={chatController} open={chatDrawerOpen} onClose={() => setChatDrawerOpen(false)} />
-      </div>
+      {/* Desktop & Tablet Clean Bottom-Right AI Assistant Pill (never overlaps left sidebar or content cards) */}
+      {!chatDrawerOpen && (
+        <button
+          type="button"
+          onClick={() => setChatDrawerOpen(true)}
+          className="hidden md:inline-flex fixed bottom-5 right-6 z-30 items-center gap-2 rounded-full bg-navy text-white pl-3.5 pr-4 py-2.5 shadow-lg ring-1 ring-white/15 hover:bg-navy-soft hover:shadow-xl transition-all"
+          aria-label="Open Chat Assistant"
+        >
+          <Sparkles size={16} className="text-gold shrink-0" />
+          <span className="text-xs font-semibold tracking-wide">AI Assistant</span>
+        </button>
+      )}
 
-      {/* Desktop floating chat button */}
-      <button
-        type="button"
-        onClick={() => setChatDrawerOpen(true)}
-        className="hidden lg:flex fixed bottom-6 left-72 w-12 h-12 rounded-full bg-navy text-gold shadow-lg items-center justify-center z-30 border-2 border-gold/40 hover:scale-105 transition-transform"
-        aria-label="Open Chat Assistant"
-      >
-        <MessageSquare size={20} />
-      </button>
-
-      {/* Tablet floating chat button */}
-      <button
-        type="button"
-        onClick={() => setChatDrawerOpen(true)}
-        className="hidden md:flex lg:hidden fixed bottom-6 left-56 w-11 h-11 rounded-full bg-navy text-gold shadow-lg items-center justify-center z-30 border-2 border-gold/40 hover:scale-105 transition-transform"
-        aria-label="Open Chat Assistant"
-      >
-        <MessageSquare size={18} />
-      </button>
-
-      {/* Mobile top bar */}
+      {/* Mobile Top Bar */}
       <header className="md:hidden sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-navy/10 px-4 py-3 flex items-center justify-between">
         <Link to="/tenancies" className="flex items-center gap-2">
           <span className="w-7 h-7 rounded-lg bg-navy text-gold grid place-items-center font-display font-bold text-sm">
@@ -196,29 +218,33 @@ export default function AppLayout() {
           </span>
           <span className="font-display font-bold text-navy">RentProof</span>
         </Link>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="text-xs font-semibold text-coral flex items-center gap-1 rounded-lg px-2.5 py-1.5 hover:bg-coral-soft"
-        >
-          <LogOut size={15} /> Log out
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="text-xs font-semibold text-coral flex items-center gap-1 rounded-lg px-2.5 py-1.5 hover:bg-coral-soft"
+          >
+            <LogOut size={15} /> Log out
+          </button>
+        </div>
       </header>
 
-      {/* Mobile floating Chat Assistant button & bottom sheet */}
+      {/* Mobile AI Assistant Button & Bottom Sheet */}
       <div className="md:hidden">
         <ChatPanel variant="mobile" tenancyId={activeTenancyId} controller={chatController} />
       </div>
 
-      {/* Main page content - centered, max-width 1200px */}
-      <main className="md:ml-48 lg:ml-64 px-4 sm:px-8 py-6 pb-24 md:pb-10 max-w-[1200px] mx-auto">
-        <Outlet />
+      {/* Main Page Content */}
+      <main className="md:ml-52 lg:ml-64 px-4 sm:px-8 py-6 pb-28 md:pb-16">
+        <div className="max-w-5xl mx-auto">
+          <Outlet />
+        </div>
       </main>
 
-      {/* Phone bottom tabs */}
+      {/* Phone Bottom Tabs */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-navy/10 flex justify-around py-2 px-1"
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur border-t border-navy/10 flex justify-around py-2 px-1"
       >
         {navItems.map(({ to, label, end, icon: Icon, badge }) => (
           <NavLink

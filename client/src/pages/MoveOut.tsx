@@ -10,7 +10,7 @@ import ItemMediaManager from "../components/ItemMediaManager";
 import NoAccess from "./NoAccess";
 import { api, ApiClientError } from "../lib/api";
 import type { ChecklistResponse, ChecklistItem, ChecklistPhoto } from "../lib/types";
-import { CheckCircle, Sparkles, ArrowLeftRight, Video, Eye, Clock } from "lucide-react";
+import { CheckCircle, Sparkles, ArrowLeftRight, Video, Eye, Clock, Home as HomeIcon, Layers } from "lucide-react";
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiClientError ? e.message : fallback;
@@ -121,6 +121,7 @@ export default function MoveOut() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [moveOutDate, setMoveOutDate] = useState(new Date().toISOString().slice(0, 10));
   const [starting, setStarting] = useState(false);
+  const [selectedRoomId, setSelectedRoomId] = useState<string>("ALL");
 
   const load = () =>
     api<ChecklistResponse>(`/tenancies/${id}/checklist`)
@@ -293,7 +294,46 @@ export default function MoveOut() {
           </Card>
         )}
 
-        {rooms.map((room, idx) => (
+        {rooms.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setSelectedRoomId("ALL")}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold border transition-all shrink-0 ${
+                selectedRoomId === "ALL"
+                  ? "bg-navy text-white border-navy shadow-sm"
+                  : "bg-white text-navy-soft border-navy/15 hover:border-teal"
+              }`}
+            >
+              <Layers size={14} className={selectedRoomId === "ALL" ? "text-gold" : "text-navy-soft"} />
+              All rooms ({rooms.length})
+            </button>
+            {rooms.map((r) => {
+              const captured = r.items.filter((i) => i.photos.some((p) => p.phase === "move_out")).length;
+              const active = selectedRoomId === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setSelectedRoomId(r.id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold border transition-all shrink-0 ${
+                    active
+                      ? "bg-navy text-white border-navy shadow-sm"
+                      : "bg-white text-navy-soft border-navy/15 hover:border-teal"
+                  }`}
+                >
+                  <HomeIcon size={14} className={active ? "text-gold" : "text-teal"} />
+                  <span className="capitalize">{r.name}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${active ? "bg-white/15 text-white" : "bg-navy/8 text-navy-soft"}`}>
+                    {captured}/{r.items.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {(selectedRoomId === "ALL" ? rooms : rooms.filter((r) => r.id === selectedRoomId)).map((room, idx) => (
           <motion.section
             key={room.id}
             initial={{ opacity: 0, y: 20 }}
