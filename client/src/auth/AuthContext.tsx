@@ -28,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(data.user);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) setUser(null);
-      else setUser(null); // network errors also log the UI out safely
+      else setUser(null);
     } finally {
       setLoading(false);
     }

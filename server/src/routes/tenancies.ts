@@ -1,12 +1,17 @@
 import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../lib/asyncHandler";
-import { parseBody, isoDateString, paiseField } from "../lib/validate";
+import { parseBody, isoDateString, paiseField, assertNoSensitiveData } from "../lib/validate";
 import { requireMembership, getProfile } from "../lib/access";
-import { createOrReuseInvitation } from "../lib/invites";
+import {
+  mintNewInvitation,
+  getTenancyInviteState,
+  markTenancyInviteSent,
+  cancelTenancyInvite,
+} from "../lib/invites";
 import { audit } from "../lib/audit";
 import { getDb } from "../lib/firebase";
-import { notFound, conflict } from "../lib/errors";
+import { conflict } from "../lib/errors";
 import { requireAuth } from "../middleware/auth";
 import type { Tenancy, Role } from "@rentproof/shared";
 
@@ -45,11 +50,10 @@ tenanciesRouter.get(
       ...asTenant.docs.map((d) => ({ id: d.id, ...d.data(), role: "tenant" as Role })),
     ] as (Tenancy & { id: string; role: Role })[];
 
-    // Attach the other party's display name (small N — fine to fetch each).
     const withNames = await Promise.all(
       rows.map(async (t) => {
         const otherUid = t.role === "owner" ? t.tenantId : t.ownerId;
-        const other = otherUid ? await getProfile(otherUid) : null;
+        const other = otherUid && otherUid.trim() ? await getProfile(otherUid) : null;
         return {
           ...t,
           otherParty: other ? { displayName: other.displayName } : null,
@@ -61,12 +65,19 @@ tenanciesRouter.get(
   }),
 );
 
-/** POST /api/tenancies — create a tenancy and mint the invite link. */
+/**
+ * POST /api/tenancies — either owner or tenant creates a tenancy and
+ * mints an initial single-use hashed invite (status: "not_sent").
+ * The plaintext token & `<FRONTEND_URL>/invite#<token>` are returned ONLY
+ * in this creation response; Firestore stores ONLY the SHA-256 hash.
+ */
 tenanciesRouter.post(
   "/",
   requireAuth,
   asyncHandler(async (req, res) => {
     const input = parseBody(createSchema, req.body);
+    assertNoSensitiveData(input.propertyLabel);
+    assertNoSensitiveData(input.address);
     const me = uid(req);
     const now = new Date().toISOString();
 
@@ -88,29 +99,47 @@ tenanciesRouter.post(
     await ref.set(data);
     const tenancy = { id: ref.id, ...data };
 
-    // The invite is always for the OTHER side.
     const inviteRole: Role = input.side === "owner" ? "tenant" : "owner";
-    const invite = await createOrReuseInvitation(ref.id, inviteRole, me);
+    const minted = await mintNewInvitation(ref.id, inviteRole, me, false);
 
     await audit(ref.id, me, "tenancy.created", "tenancy", ref.id, {
       side: input.side,
       depositPaise: input.depositPaise,
+      propertyLabel: input.propertyLabel,
     });
-    await audit(ref.id, me, "invitation.created", "invitation", invite.id, { role: inviteRole });
+    await audit(ref.id, me, "invitation.created", "invitation", minted.invite.id.slice(0, 16), {
+      role: inviteRole,
+      status: "not_sent",
+    });
 
-    res.status(201).json({ tenancy, invite });
+    res.status(201).json({
+      tenancy,
+      invite: {
+        id: minted.invite.id,
+        tenancyId: ref.id,
+        role: inviteRole,
+        status: minted.invite.status,
+        expiresAt: minted.invite.expiresAt,
+        createdAt: minted.invite.createdAt,
+        // Returned once in HTTP response only — never stored in Firestore
+        token: minted.rawToken,
+        inviteUrl: minted.inviteUrl,
+      },
+      inviteUrl: minted.inviteUrl,
+    });
   }),
 );
 
-/** GET /api/tenancies/:id — detail + caller's role + member names. */
+/** GET /api/tenancies/:id — detail + caller's role + member names + invite state. */
 tenanciesRouter.get(
   "/:id",
   requireAuth,
   asyncHandler(async (req, res) => {
     const { tenancy, role } = await requireMembership(req.params.id, uid(req));
-    const [owner, tenant] = await Promise.all([
-      getProfile(tenancy.ownerId),
-      tenancy.tenantId ? getProfile(tenancy.tenantId) : Promise.resolve(null),
+    const [owner, tenant, inviteState] = await Promise.all([
+      tenancy.ownerId && tenancy.ownerId.trim() ? getProfile(tenancy.ownerId) : Promise.resolve(null),
+      tenancy.tenantId && tenancy.tenantId.trim() ? getProfile(tenancy.tenantId) : Promise.resolve(null),
+      getTenancyInviteState(tenancy),
     ]);
     res.json({
       tenancy,
@@ -119,28 +148,89 @@ tenanciesRouter.get(
         owner: owner ? { uid: owner.uid, displayName: owner.displayName } : null,
         tenant: tenant ? { uid: tenant.uid, displayName: tenant.displayName } : null,
       },
+      inviteState,
     });
   }),
 );
 
 /**
- * POST /api/tenancies/:id/invite — (re)issue the invite link while the
- * tenancy is still waiting for the other person. Returns the same
- * active link if one is already valid.
+ * GET /api/tenancies/:id/invite — returns current invite status
+ * (not_sent | pending | joined | expired | cancelled) without any raw token.
+ */
+tenanciesRouter.get(
+  "/:id/invite",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { tenancy } = await requireMembership(req.params.id, uid(req));
+    const state = await getTenancyInviteState(tenancy);
+    res.json(state);
+  }),
+);
+
+/**
+ * POST /api/tenancies/:id/invite — [Create new link]: cancels any older open
+ * link, mints a fresh 7-day single-use token (stored only as SHA-256 hash),
+ * and returns `<FRONTEND_URL>/invite#<token>` once.
  */
 tenanciesRouter.post(
   "/:id/invite",
   requireAuth,
   asyncHandler(async (req, res) => {
     const { tenancy } = await requireMembership(req.params.id, uid(req));
+    const bothFilled = Boolean(tenancy.ownerId?.trim() && tenancy.tenantId?.trim());
+    if (tenancy.status !== "pending_invite" || bothFilled) {
+      throw conflict("This tenancy already has both sides", "ALREADY_JOINED");
+    }
+    const markSent = Boolean(req.body?.markSent);
+    const inviteRole: Role = tenancy.ownerId?.trim() ? "tenant" : "owner";
+    const minted = await mintNewInvitation(tenancy.id, inviteRole, uid(req), markSent);
+    await audit(tenancy.id, uid(req), "invitation.created", "invitation", minted.invite.id.slice(0, 16), {
+      role: inviteRole,
+      status: minted.invite.status,
+    });
+    res.status(201).json({
+      invite: {
+        id: minted.invite.id,
+        tenancyId: tenancy.id,
+        role: inviteRole,
+        status: minted.invite.status,
+        expiresAt: minted.invite.expiresAt,
+        createdAt: minted.invite.createdAt,
+        sentAt: minted.invite.sentAt,
+        token: minted.rawToken,
+        inviteUrl: minted.inviteUrl,
+      },
+      inviteUrl: minted.inviteUrl,
+    });
+  }),
+);
+
+/** POST /api/tenancies/:id/invite/send — marks active invite as "pending" (sent). */
+tenanciesRouter.post(
+  "/:id/invite/send",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { tenancy } = await requireMembership(req.params.id, uid(req));
     if (tenancy.status !== "pending_invite") {
       throw conflict("This tenancy already has both sides", "ALREADY_JOINED");
     }
-    const inviteRole: Role = tenancy.ownerId ? "tenant" : "owner";
-    const invite = await createOrReuseInvitation(tenancy.id, inviteRole, uid(req));
-    await audit(tenancy.id, uid(req), "invitation.created", "invitation", invite.id, {
-      role: inviteRole,
-    });
-    res.status(201).json({ invite });
+    const status = await markTenancyInviteSent(tenancy.id);
+    await audit(tenancy.id, uid(req), "invitation.sent", "tenancy", tenancy.id, {});
+    res.json({ ok: true, status });
+  }),
+);
+
+/** POST /api/tenancies/:id/invite/cancel — [Cancel invite]: invalidates active link. */
+tenanciesRouter.post(
+  "/:id/invite/cancel",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { tenancy } = await requireMembership(req.params.id, uid(req));
+    if (tenancy.status !== "pending_invite") {
+      throw conflict("Both sides have already joined — invite cannot be cancelled", "ALREADY_JOINED");
+    }
+    const status = await cancelTenancyInvite(tenancy.id);
+    await audit(tenancy.id, uid(req), "invitation.cancelled", "tenancy", tenancy.id, {});
+    res.json({ ok: true, status });
   }),
 );

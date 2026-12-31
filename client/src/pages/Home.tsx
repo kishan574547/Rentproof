@@ -110,9 +110,10 @@ function CompareSlider() {
 }
 
 const steps = [
-  { icon: Camera, title: "Agree the move-in condition", body: "The tenant photographs every room and item — walls, floors, appliances — with notes. The owner accepts or disputes each one, and the record locks for good." },
-  { icon: ArrowLeftRight, title: "Compare at move-out", body: "The same items are photographed again. Both sides see move-in and move-out side by side, so claims are backed by evidence — not memory." },
-  { icon: FileCheck, title: "Settle disputes fairly", body: "The owner proposes deductions with reasons; the tenant accepts or disputes each. RentProof shows the balance and generates a PDF summary." },
+  { icon: Camera, title: "Document move-in", body: "The tenant photographs every room and item — walls, floors, appliances — with notes. The owner accepts or disputes each one, and the record locks permanently." },
+  { icon: CheckCircle, title: "Owner approval", body: "The owner reviews all move-in photos and either accepts or disputes items. Once approved, the move-in record is locked and cannot be changed." },
+  { icon: ArrowLeftRight, title: "Compare at move-out", body: "The same items are photographed again. Both sides see move-in and move-out side by side, with AI assistance to spot differences." },
+  { icon: FileCheck, title: "Settle fairly", body: "The owner proposes deductions with reasons; the tenant accepts or disputes each. RentProof tracks every dispute and generates a clear settlement PDF." },
 ];
 
 const benefits = [
@@ -239,11 +240,17 @@ export default function Home() {
       {/* Comparison slider */}
       <section className="max-w-6xl mx-auto px-6 pb-20">
         <ScrollReveal>
-          <div className="max-w-3xl mx-auto">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="max-w-3xl mx-auto"
+          >
             <h2 className="font-display font-bold text-2xl sm:text-3xl text-center">Same room. Two honest records.</h2>
             <p className="text-center text-navy-soft text-sm mt-2 mb-6">Drag the slider — this is an example, not real user data.</p>
             <CompareSlider />
-          </div>
+          </motion.div>
         </ScrollReveal>
       </section>
 
@@ -260,14 +267,14 @@ export default function Home() {
               whileInView={{ scaleX: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.8, ease: "easeOut" }}
-              className="hidden sm:block absolute top-7 left-[18%] right-[18%] h-0.5 origin-left bg-gradient-to-r from-teal/30 via-teal/70 to-teal/30"
+              className="hidden sm:block absolute top-7 left-[12%] right-[12%] h-0.5 origin-left bg-gradient-to-r from-teal/30 via-teal/70 to-teal/30"
             />
-            <div className="grid sm:grid-cols-3 gap-6">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {steps.map((s, i) => (
-                <ScrollReveal key={s.title} delay={i * 0.12}>
-                  <Card className="p-6 pt-5 hover:shadow-md transition-shadow relative">
+                <ScrollReveal key={s.title} delay={i * 0.1}>
+                  <Card className="p-6 pt-5 hover:shadow-lg transition-shadow relative h-full flex flex-col">
                     <div className="flex items-center gap-3 mb-4">
-                      <div className="relative">
+                      <div className="relative shrink-0">
                         <div className="w-11 h-11 rounded-xl bg-teal-soft text-teal grid place-items-center">
                           <s.icon size={20} />
                         </div>
@@ -277,7 +284,7 @@ export default function Home() {
                       </div>
                     </div>
                     <h3 className="font-display font-semibold text-lg">{s.title}</h3>
-                    <p className="text-sm text-navy-soft mt-2 leading-relaxed">{s.body}</p>
+                    <p className="text-sm text-navy-soft mt-2 leading-relaxed flex-1">{s.body}</p>
                   </Card>
                 </ScrollReveal>
               ))}
@@ -289,22 +296,37 @@ export default function Home() {
       {/* Benefits */}
       <section className="max-w-6xl mx-auto px-6 py-16">
         <ScrollReveal>
-          <h2 className="font-display font-bold text-2xl sm:text-3xl text-center mb-10">Why RentProof?</h2>
+          <motion.h2
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="font-display font-bold text-2xl sm:text-3xl text-center mb-10"
+          >
+            Why RentProof?
+          </motion.h2>
         </ScrollReveal>
         <div className="grid sm:grid-cols-2 gap-8">
           {benefits.map((b, i) => (
             <ScrollReveal key={b.title} delay={i * 0.1}>
-              <Card className="p-6">
-                <h3 className={`font-display font-semibold text-xl ${b.titleColor || "text-navy"}`}>{b.title}</h3>
-                <ul className="mt-4 space-y-2">
-                  {b.items.map((item) => (
-                    <li key={item} className="flex items-start gap-2 text-sm text-navy-soft">
-                      <CheckCircle size={16} className="text-teal flex-shrink-0 mt-0.5" />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </Card>
+              <motion.div
+                initial={{ opacity: 0, y: 30 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.6, delay: i * 0.1 }}
+              >
+                <Card className="p-6">
+                  <h3 className={`font-display font-semibold text-xl ${b.titleColor || "text-navy"}`}>{b.title}</h3>
+                  <ul className="mt-4 space-y-2">
+                    {b.items.map((item) => (
+                      <li key={item} className="flex items-start gap-2 text-sm text-navy-soft">
+                        <CheckCircle size={16} className="text-teal flex-shrink-0 mt-0.5" />
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              </motion.div>
             </ScrollReveal>
           ))}
         </div>
@@ -314,12 +336,27 @@ export default function Home() {
       <section className="bg-white border-y border-navy/10">
         <div className="max-w-3xl mx-auto px-6 py-16">
           <ScrollReveal>
-            <h2 className="font-display font-bold text-2xl sm:text-3xl text-center mb-8">Questions?</h2>
+            <motion.h2
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.6 }}
+              className="font-display font-bold text-2xl sm:text-3xl text-center mb-8"
+            >
+              Questions?
+            </motion.h2>
           </ScrollReveal>
           <div className="space-y-3">
             {faqs.map((faq, i) => (
               <ScrollReveal key={faq.q} delay={i * 0.05}>
-                <FAQItem q={faq.q} a={faq.a} />
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.4, delay: i * 0.05 }}
+                >
+                  <FAQItem q={faq.q} a={faq.a} />
+                </motion.div>
               </ScrollReveal>
             ))}
           </div>
@@ -329,16 +366,23 @@ export default function Home() {
       {/* CTA */}
       <section className="max-w-6xl mx-auto px-6 py-16 text-center">
         <ScrollReveal>
-          <Card className="p-8 sm:p-12 bg-gradient-to-br from-navy to-navy-soft text-white">
-            <HomeIcon size={32} className="mx-auto mb-4 text-gold" />
-            <h2 className="font-display font-bold text-2xl sm:text-3xl mb-3">Ready to protect your deposit?</h2>
-            <p className="text-navy-soft/80 max-w-md mx-auto mb-6">
-              Start a tenancy in under 2 minutes. Free to use, no credit card required.
-            </p>
-            <Link to="/signup">
-              <Button variant="secondary" size="lg">Get started</Button>
-            </Link>
-          </Card>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            whileInView={{ opacity: 1, scale: 1 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+          >
+            <Card className="p-8 sm:p-12 bg-gradient-to-br from-navy to-navy-soft text-white">
+              <HomeIcon size={32} className="mx-auto mb-4 text-gold" />
+              <h2 className="font-display font-bold text-2xl sm:text-3xl mb-3">Ready to protect your deposit?</h2>
+              <p className="text-navy-soft/80 max-w-md mx-auto mb-6">
+                Start a tenancy in under 2 minutes. Free to use, no credit card required.
+              </p>
+              <Link to="/signup">
+                <Button variant="secondary" size="lg">Get started</Button>
+              </Link>
+            </Card>
+          </motion.div>
         </ScrollReveal>
       </section>
 

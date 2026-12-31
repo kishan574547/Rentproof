@@ -5,6 +5,7 @@ import InnerPageShell from "../components/ui/InnerPageShell";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import LoadingSkeleton from "../components/ui/LoadingSkeleton";
+import NoAccess from "./NoAccess";
 import { api, ApiClientError } from "../lib/api";
 import { formatINR } from "../lib/format";
 import type { SettlementResponse } from "../lib/types";
@@ -17,17 +18,24 @@ function errMsg(e: unknown, fallback: string) {
 export default function Settlement() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<SettlementResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
+  const [downloadedNotice, setDownloadedNotice] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     api<SettlementResponse>(`/tenancies/${id}/settlement`)
       .then(setData)
-      .catch((e) => setError(errMsg(e, "Failed to load settlement")));
+      .catch((e) =>
+        setError({
+          status: e instanceof ApiClientError ? e.status : undefined,
+          message: errMsg(e, "Failed to load settlement"),
+        }),
+      );
   }, [id]);
 
   const downloadPdf = async () => {
     setDownloading(true);
+    setDownloadedNotice(null);
     try {
       const res = await fetch(`/api/tenancies/${id}/settlement.pdf`, { credentials: "include" });
       if (!res.ok) throw new Error("PDF failed");
@@ -38,18 +46,21 @@ export default function Settlement() {
       a.download = `rentproof-settlement-${id}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+      setDownloadedNotice("Settlement PDF downloaded (includes AI suggestions, human decisions, deductions, and balance).");
     } catch {
-      setError("Could not generate the PDF — try again");
+      setError({ message: "Could not generate the PDF — try again" });
     } finally {
       setDownloading(false);
     }
   };
 
+  if (error?.status === 403) return <NoAccess />;
+
   if (error && !data) {
     return (
       <InnerPageShell title="Error" subtitle="Could not load settlement.">
         <Card className="p-8">
-          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error}</p>
+          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error.message}</p>
         </Card>
       </InnerPageShell>
     );
@@ -84,6 +95,11 @@ export default function Settlement() {
       }
     >
       <div className="max-w-4xl space-y-6">
+        {downloadedNotice && (
+          <div className="rounded-xl bg-teal-soft border border-teal/25 px-4 py-3 text-sm text-teal font-medium rp-tilt-card">
+            {downloadedNotice}
+          </div>
+        )}
         {/* Unresolved disputes warning */}
         <AnimatePresence>
           {s.hasUnresolvedDisputes && (
@@ -234,8 +250,8 @@ export default function Settlement() {
         >
           <FileText size={20} className="text-teal flex-shrink-0" />
           <p>
-            The PDF includes every deduction, its status and the final balance — unresolved disputes
-            are clearly marked inside it.
+            The PDF includes item-by-item AI suggestions, both sides' human comparison decisions, every deduction and
+            its status, unresolved disputes, and the final balance.
           </p>
         </motion.div>
       </div>

@@ -33,16 +33,20 @@ async function postJson(url: string, body: Record<string, unknown>): Promise<Rec
   });
   const data = (await res.json()) as Record<string, unknown>;
   if (!res.ok) {
-    const msg = typeof data.error === "object" && data.error !== null
-      ? String((data.error as Record<string, unknown>).message ?? "auth_error")
-      : "auth_error";
+    const msg =
+      typeof data.error === "object" && data.error !== null
+        ? String((data.error as Record<string, unknown>).message ?? "auth_error")
+        : "auth_error";
     throw new FirebaseAuthError(res.status, msg);
   }
   return data;
 }
 
 export class FirebaseAuthError extends Error {
-  constructor(public status: number, public firebaseCode: string) {
+  constructor(
+    public status: number,
+    public firebaseCode: string,
+  ) {
     super(firebaseCode);
   }
 }
@@ -74,7 +78,7 @@ export async function signIn(email: string, password: string): Promise<TokenPair
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
-  await postJson(`${authBase()}/accounts:sendOOBCode?key=${env.FIREBASE_WEB_API_KEY}`, {
+  await postJson(`${authBase()}/accounts:sendOobCode?key=${env.FIREBASE_WEB_API_KEY}`, {
     requestType: "PASSWORD_RESET",
     email,
   });
@@ -95,14 +99,4 @@ export async function refreshTokens(refreshToken: string): Promise<RefreshedToke
     idToken: String(data.id_token),
     refreshToken: String(data.refresh_token ?? refreshToken),
   };
-}
-
-/** Exchange a Google OAuth code for Firebase tokens. */
-export async function signInWithGoogle(oauthCode: string): Promise<TokenPair> {
-  const data = await postJson(`${authBase()}/accounts:signInWithIdp?key=${env.FIREBASE_WEB_API_KEY}`, {
-    requestUri: `${env.PUBLIC_URL}/auth/google/callback`,
-    postBody: `id_token=${oauthCode}`,
-    returnSecureToken: true,
-    returnIdpCredential: true,
-  });
 }

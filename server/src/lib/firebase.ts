@@ -13,7 +13,8 @@ let app: admin.app.App;
 
 export function getFirebaseApp(): admin.app.App {
   if (!app) {
-    if (env.FIREBASE_SERVICE_ACCOUNT) {
+    const usingEmulators = Boolean(env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_AUTH_EMULATOR_HOST);
+    if (env.FIREBASE_SERVICE_ACCOUNT && !usingEmulators) {
       const serviceAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT) as admin.ServiceAccount;
       app = admin.initializeApp({
         credential: admin.credential.cert(serviceAccount),

@@ -56,7 +56,10 @@ export default function TenancyNew() {
           side,
         },
       });
-      navigate(`/tenancies/${data.tenancy.id}`);
+      if (data.inviteUrl) {
+        sessionStorage.setItem(`rp_invite_url_${data.tenancy.id}`, data.inviteUrl);
+      }
+      navigate(`/tenancies/${data.tenancy.id}/invite`);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Could not create tenancy");
       setBusy(false);

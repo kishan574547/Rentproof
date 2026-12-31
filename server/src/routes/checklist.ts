@@ -2,12 +2,14 @@ import { Router } from "express";
 import { z } from "zod";
 import { getDb } from "../lib/firebase";
 import { requireMembership } from "../lib/access";
-import { parseBody } from "../lib/validate";
+import { parseBody, assertNoSensitiveData } from "../lib/validate";
 import { asyncHandler } from "../lib/asyncHandler";
 import { audit } from "../lib/audit";
+import { notifyUser } from "../lib/notify";
+import { destroyPhoto, destroyVideo } from "../lib/cloudinary";
 import { forbidden, conflict, notFound } from "../lib/errors";
 import { requireAuth } from "../middleware/auth";
-import type { Room, Item, Tenancy, Role, ItemCondition } from "@rentproof/shared";
+import type { Room, Item, Tenancy, Role, ItemCondition, ItemComment } from "@rentproof/shared";
 
 export const checklistRouter = Router();
 
@@ -57,11 +59,14 @@ checklistRouter.get(
   asyncHandler(async (req, res) => {
     const ctx = await tenancyCtx(req.params.id, uid(req));
     const db = getDb();
-    const [roomsSnap, itemsSnap, photosSnap, responsesSnap] = await Promise.all([
+    const tenancyRef = db.collection("tenancies").doc(ctx.tenancy.id);
+
+    const [roomsSnap, itemsSnap, photosSnap, responsesSnap, commentsSnap] = await Promise.all([
       db.collection("rooms").where("tenancyId", "==", ctx.tenancy.id).get(),
       db.collection("items").where("tenancyId", "==", ctx.tenancy.id).get(),
       db.collection("photos").where("tenancyId", "==", ctx.tenancy.id).get(),
       db.collection("responses").where("tenancyId", "==", ctx.tenancy.id).get(),
+      tenancyRef.collection("item_comments").get(),
     ]);
 
     // Latest owner response per item (highest seq wins).
@@ -70,37 +75,87 @@ checklistRouter.get(
       const r = d.data();
       if (r.reviewerRole !== "owner") continue;
       const cur = ownerLatest.get(r.itemId);
-      if (!cur || (r.seq ?? 0) > (cur.seq as number)) ownerLatest.set(r.itemId, r);
+      if (!cur || (r.seq ?? 0) > ((cur.seq as number) ?? -1)) ownerLatest.set(r.itemId, r);
     }
 
-    const photosByItem = new Map<string, unknown[]>();
+    const photosByItem = new Map<
+      string,
+      {
+        id: string;
+        phase: "move_in" | "move_out";
+        sha256: string;
+        contentType: string;
+        byteSize: number;
+        uploadedAt: string;
+        uploadedBy: string;
+        duration: number;
+        isVideo: boolean;
+      }[]
+    >();
     for (const d of photosSnap.docs) {
       const p = d.data();
       const list = photosByItem.get(p.itemId) ?? [];
+      const contentType = String(p.contentType ?? "image/jpeg");
       list.push({
         id: d.id,
-        sha256: p.sha256,
-        contentType: p.contentType,
-        uploadedAt: p.uploadedAt,
-        uploadedBy: p.uploadedBy,
+        phase: p.phase === "move_out" ? "move_out" : "move_in",
+        sha256: String(p.sha256 ?? ""),
+        contentType,
+        byteSize: Number(p.byteSize ?? 0),
+        uploadedAt: String(p.uploadedAt ?? ""),
+        uploadedBy: String(p.uploadedBy ?? ""),
+        duration: Number(p.duration ?? 0),
+        isVideo: contentType.startsWith("video/"),
       });
       photosByItem.set(p.itemId, list);
     }
+    for (const list of photosByItem.values()) {
+      list.sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt));
+    }
+
+    const moveInCommentsByItem = new Map<string, ItemComment[]>();
+    const comparisonCommentsByItem = new Map<string, ItemComment[]>();
+    for (const d of commentsSnap.docs) {
+      const c = { id: d.id, ...d.data() } as ItemComment;
+      const target = c.phase === "comparison" ? comparisonCommentsByItem : moveInCommentsByItem;
+      const list = target.get(c.itemId) ?? [];
+      list.push(c);
+      target.set(c.itemId, list);
+    }
+    for (const list of moveInCommentsByItem.values()) {
+      list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    }
+    for (const list of comparisonCommentsByItem.values()) {
+      list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    }
 
     const itemsByRoom = new Map<string, unknown[]>();
-    for (const d of itemsSnap.docs) {
+    const sortedItemDocs = [...itemsSnap.docs].sort(
+      (a, b) => ((a.data().sortOrder as number) ?? 0) - ((b.data().sortOrder as number) ?? 0),
+    );
+    for (const d of sortedItemDocs) {
       const item = { id: d.id, ...(d.data() as Omit<Item, "id">) } as Item & { id: string };
       const list = itemsByRoom.get(item.roomId) ?? [];
       const ownerResp = ownerLatest.get(d.id);
+      const isStale = Boolean(
+        ownerResp &&
+          ownerResp.status === "accepted" &&
+          item.updatedAt &&
+          ownerResp.createdAt &&
+          item.updatedAt > String(ownerResp.createdAt),
+      );
       list.push({
         ...item,
         photos: photosByItem.get(d.id) ?? [],
+        comments: moveInCommentsByItem.get(d.id) ?? [],
+        comparisonComments: comparisonCommentsByItem.get(d.id) ?? [],
         latestOwnerResponse: ownerResp
           ? {
-              status: ownerResp.status,
+              status: isStale ? "needs_re_review" : ownerResp.status,
               note: ownerResp.note ?? null,
               proposedCondition: ownerResp.proposedCondition ?? null,
               createdAt: ownerResp.createdAt,
+              stale: isStale,
             }
           : null,
       });
@@ -131,6 +186,7 @@ checklistRouter.post(
     const ctx = await tenancyCtx(req.params.id, uid(req));
     assertTenantEditable(ctx);
     const { name } = parseBody(roomSchema, req.body);
+    assertNoSensitiveData(name);
     const db = getDb();
     const count = (await db.collection("rooms").where("tenancyId", "==", ctx.tenancy.id).get()).size;
     const ref = db.collection("rooms").doc();
@@ -155,6 +211,7 @@ checklistRouter.patch(
     const ctx = await tenancyCtx(room.tenancyId, uid(req));
     assertTenantEditable(ctx);
     const { name } = parseBody(roomSchema, req.body);
+    assertNoSensitiveData(name);
     await getDb().collection("rooms").doc(room.id).update({ name });
     await audit(room.tenancyId, uid(req), "room.renamed", "room", room.id, { name });
     res.json({ ok: true });
@@ -169,17 +226,36 @@ checklistRouter.delete(
     const ctx = await tenancyCtx(room.tenancyId, uid(req));
     assertTenantEditable(ctx);
 
-    // Delete the room, its items, and their photo records (best-effort
-    // Cloudinary cleanup happens in photos.ts helpers).
     const db = getDb();
     const itemsSnap = await db.collection("items").where("roomId", "==", room.id).get();
-    const photosSnap = await db.collection("photos").where("roomId", "==", room.id).get();
+    const itemIdSet = new Set(itemsSnap.docs.map((d) => d.id));
+    const tenancyPhotosSnap =
+      itemIdSet.size > 0
+        ? await db.collection("photos").where("tenancyId", "==", room.tenancyId).get()
+        : null;
+    const matchingPhotos = tenancyPhotosSnap
+      ? tenancyPhotosSnap.docs.filter((d) => itemIdSet.has(String(d.data().itemId ?? "")))
+      : [];
+
     const batch = db.batch();
-    photosSnap.docs.forEach((d) => batch.delete(d.ref));
+    matchingPhotos.forEach((d) => batch.delete(d.ref));
     itemsSnap.docs.forEach((d) => batch.delete(d.ref));
     batch.delete(db.collection("rooms").doc(room.id));
     await batch.commit();
-    await audit(room.tenancyId, uid(req), "room.deleted", "room", room.id, {});
+
+    // Best-effort private Cloudinary cleanup
+    await Promise.all(
+      matchingPhotos.map((d) => {
+        const p = d.data();
+        const pubId = String(p.cloudinaryPublicId ?? "");
+        if (!pubId) return Promise.resolve();
+        return String(p.contentType ?? "").startsWith("video/")
+          ? destroyVideo(pubId)
+          : destroyPhoto(pubId);
+      }),
+    );
+
+    await audit(room.tenancyId, uid(req), "room.deleted", "room", room.id, { name: room.name });
     res.json({ ok: true });
   }),
 );
@@ -199,6 +275,8 @@ checklistRouter.post(
     const ctx = await tenancyCtx(room.tenancyId, uid(req));
     assertTenantEditable(ctx);
     const input = parseBody(itemSchema, req.body);
+    assertNoSensitiveData(input.name);
+    assertNoSensitiveData(input.note);
 
     const db = getDb();
     const count = (await db.collection("items").where("roomId", "==", room.id).get()).size;
@@ -218,7 +296,7 @@ checklistRouter.post(
     };
     await ref.set(item);
     await audit(ctx.tenancy.id, uid(req), "item.created", "item", ref.id, { name: input.name });
-    res.status(201).json({ item: { id: ref.id, ...item, photos: [] } });
+    res.status(201).json({ item: { id: ref.id, ...item, photos: [], comments: [], comparisonComments: [] } });
   }),
 );
 
@@ -236,11 +314,16 @@ checklistRouter.patch(
     const ctx = await tenancyCtx(item.tenancyId, uid(req));
     assertTenantEditable(ctx);
     const patch = parseBody(itemPatchSchema, req.body);
+    assertNoSensitiveData(patch.name);
+    assertNoSensitiveData(patch.note);
     await getDb()
       .collection("items")
       .doc(item.id)
       .update({ ...patch, updatedAt: new Date().toISOString() });
-    await audit(item.tenancyId, uid(req), "item.updated", "item", item.id, { fields: Object.keys(patch) });
+    await audit(item.tenancyId, uid(req), "item.updated", "item", item.id, {
+      name: patch.name ?? item.name,
+      fields: Object.keys(patch),
+    });
     res.json({ ok: true });
   }),
 );
@@ -258,7 +341,19 @@ checklistRouter.delete(
     photosSnap.docs.forEach((d) => batch.delete(d.ref));
     batch.delete(db.collection("items").doc(item.id));
     await batch.commit();
-    await audit(item.tenancyId, uid(req), "item.deleted", "item", item.id, {});
+
+    await Promise.all(
+      photosSnap.docs.map((d) => {
+        const p = d.data();
+        const pubId = String(p.cloudinaryPublicId ?? "");
+        if (!pubId) return Promise.resolve();
+        return String(p.contentType ?? "").startsWith("video/")
+          ? destroyVideo(pubId)
+          : destroyPhoto(pubId);
+      }),
+    );
+
+    await audit(item.tenancyId, uid(req), "item.deleted", "item", item.id, { name: item.name });
     res.json({ ok: true });
   }),
 );
@@ -296,6 +391,7 @@ checklistRouter.post(
       }
     }
 
+    const wasDisputed = ctx.tenancy.status === "move_in_disputed";
     const now = new Date().toISOString();
     const batch = db.batch();
     roomsSnap.docs.forEach((d) => {
@@ -324,7 +420,20 @@ checklistRouter.post(
     await audit(ctx.tenancy.id, uid(req), "checklist.submitted", "tenancy", ctx.tenancy.id, {
       rooms: roomsSnap.size,
       items: itemsSnap.size,
+      resubmitted: wasDisputed,
     });
+
+    await notifyUser({
+      userId: ctx.tenancy.ownerId,
+      tenancyId: ctx.tenancy.id,
+      type: "info",
+      title: wasDisputed
+        ? `Updated move-in checklist resubmitted for ${ctx.tenancy.propertyLabel}`
+        : `Move-in checklist submitted for ${ctx.tenancy.propertyLabel}`,
+      message: `Please review ${itemsSnap.size} item(s) across ${roomsSnap.size} room(s) and accept or dispute each one.`,
+      actionUrl: `/tenancies/${ctx.tenancy.id}/review`,
+    });
+
     res.json({ ok: true, status: "awaiting_owner_review" });
   }),
 );

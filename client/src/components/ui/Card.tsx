@@ -15,10 +15,10 @@ export default forwardRef<HTMLDivElement, CardProps>(function Card(
   return (
     <motion.div
       ref={ref}
-      whileHover={noHover ? undefined : { y: -2, rotateX: 0.5, rotateY: -0.5 }}
-      transition={{ duration: 0.2 }}
+      whileHover={noHover ? undefined : { y: -3, boxShadow: "0 12px 24px -8px rgba(16, 42, 67, 0.15)" }}
+      transition={{ duration: 0.25, ease: "easeOut" }}
       onClick={onClick}
-      className={`bg-white rounded-2xl border border-navy/10 shadow-sm ${className}`}
+      className={`bg-white rounded-2xl border border-navy/10 shadow-md ${className}`}
     >
       {children}
     </motion.div>

@@ -1,55 +1,66 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
 import InnerPageShell from "../components/ui/InnerPageShell";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import StatusBadge from "../components/ui/StatusBadge";
 import ScrollReveal from "../components/ui/ScrollReveal";
 import LoadingSkeleton from "../components/ui/LoadingSkeleton";
+import WorkflowTimeline from "../components/WorkflowTimeline";
+import NoAccess from "./NoAccess";
 import { api, ApiClientError } from "../lib/api";
 import { formatINR } from "../lib/format";
-import type { TenancyDetailResponse } from "../lib/types";
-import type { Invitation } from "@rentproof/shared";
-import { Copy, Check, Link2, ClipboardList, AlertCircle } from "lucide-react";
+import type { TenancyDetailResponse, SettlementResponse } from "../lib/types";
+import {
+  ClipboardList,
+  AlertCircle,
+  Send,
+  History as HistoryIcon,
+  ArrowLeftRight,
+  FileText,
+  IndianRupee,
+  Camera,
+  UserCheck,
+  ChevronRight,
+} from "lucide-react";
 
 export default function TenancyDetail() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<TenancyDetailResponse | null>(null);
-  const [invite, setInvite] = useState<(Invitation & { id: string }) | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [hasPendingDeductions, setHasPendingDeductions] = useState<boolean>(false);
+  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
 
   useEffect(() => {
+    if (!id) return;
     api<TenancyDetailResponse>(`/tenancies/${id}`)
-      .then(setData)
+      .then((d) => {
+        setData(d);
+        if (["move_out_open", "deductions_open", "settled"].includes(d.tenancy.status)) {
+          api<SettlementResponse>(`/tenancies/${id}/settlement`)
+            .then((s) => setHasPendingDeductions(s.summary.proposedDeductionsPaise > 0))
+            .catch(() => {});
+        }
+      })
       .catch((e) =>
-        setError(
-          e instanceof ApiClientError && e.status === 403
-            ? "You don't have access to this tenancy."
-            : e instanceof ApiClientError
-              ? e.message
-              : "Failed to load",
-        ),
+        setError({
+          status: e instanceof ApiClientError ? e.status : undefined,
+          message: e instanceof ApiClientError ? e.message : "Failed to load",
+        }),
       );
   }, [id]);
 
-  useEffect(() => {
-    if (data?.tenancy.status === "pending_invite") {
-      api<{ invite: Invitation & { id: string } }>(`/tenancies/${id}/invite`, { method: "POST" })
-        .then((d) => setInvite(d.invite))
-        .catch(() => {});
-    }
-  }, [data, id]);
+  if (error?.status === 403) {
+    return <NoAccess />;
+  }
 
   if (error) {
     return (
-      <InnerPageShell title="No access" subtitle="You don't have permission to view this tenancy.">
+      <InnerPageShell title="Could not load tenancy" subtitle="Something went wrong loading this record.">
         <Card className="p-8 text-center">
           <div className="w-16 h-16 rounded-full bg-coral-soft grid place-items-center mx-auto mb-4">
             <AlertCircle size={32} className="text-coral" />
           </div>
-          <p className="text-navy-soft mb-6">{error}</p>
+          <p className="text-navy-soft mb-6">{error.message}</p>
           <Link to="/tenancies">
             <Button variant="secondary">Back to my tenancies</Button>
           </Link>
@@ -72,96 +83,121 @@ export default function TenancyDetail() {
   }
 
   const { tenancy, role, members } = data;
-  const inviteUrl = invite ? `${window.location.origin}/join/${invite.token}` : null;
-
-  const copy = async () => {
-    if (!inviteUrl) return;
-    await navigator.clipboard.writeText(inviteUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const steps = [
-    { label: "Invite", done: tenancy.status !== "pending_invite" },
-    { label: "Move-in", done: ["awaiting_owner_review", "move_in_disputed", "move_in_locked", "move_out_open", "deductions_open", "settled"].includes(tenancy.status) },
-    { label: "Review", done: ["move_in_locked", "move_out_open", "deductions_open", "settled"].includes(tenancy.status) },
-    { label: "Move-out", done: ["deductions_open", "settled"].includes(tenancy.status) },
-    { label: "Settle", done: tenancy.status === "settled" },
-  ];
-
-  const currentStepIndex = steps.findIndex((s) => !s.done);
 
   return (
     <InnerPageShell
       title={tenancy.propertyLabel}
-      subtitle={`You are the ${role} · move-in ${tenancy.moveInDate}${tenancy.expectedMoveOutDate ? ` · expected move-out ${tenancy.expectedMoveOutDate}` : ""}`}
+      subtitle={`You are the ${role} · move-in ${tenancy.moveInDate}${tenancy.expectedMoveOutDate ? ` · end date ${tenancy.expectedMoveOutDate}` : ""}`}
       actions={<StatusBadge status={tenancy.status} />}
     >
       <div className="max-w-3xl space-y-6">
-        {/* Progress stepper */}
-        <Card className="p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="font-display font-semibold text-navy">Progress</h3>
-            <span className="text-xs text-navy-soft">{Math.min(currentStepIndex + 1, 5)} of 5 steps</span>
-          </div>
-          <div className="flex items-center gap-2">
-            {steps.map((step, idx) => (
-              <div key={step.label} className="flex items-center gap-2 flex-1">
-                <motion.div
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{ delay: idx * 0.1 }}
-                  className={`w-8 h-8 rounded-full grid place-items-center text-xs font-bold flex-shrink-0 ${
-                    step.done
-                      ? "bg-teal text-white"
-                      : idx === currentStepIndex
-                      ? "bg-navy text-gold"
-                      : "bg-navy/10 text-navy-soft"
-                  }`}
-                >
-                  {step.done ? <Check size={16} /> : idx + 1}
-                </motion.div>
-                <span className={`text-xs font-semibold hidden sm:block ${step.done || idx === currentStepIndex ? "text-navy" : "text-navy-soft/60"}`}>
-                  {step.label}
-                </span>
-                {idx < steps.length - 1 && (
-                  <div className={`flex-1 h-0.5 rounded ${step.done ? "bg-teal" : "bg-navy/10"}`} />
-                )}
+        {/* Timeline + Whose turn */}
+        <WorkflowTimeline
+          status={tenancy.status}
+          role={role}
+          tenancyId={tenancy.id}
+          hasPendingDeductions={hasPendingDeductions}
+        />
+
+        {/* Clear next action CTA */}
+        <ScrollReveal>
+          <Card className="p-5 bg-gradient-to-r from-teal-soft/50 to-transparent border-teal/30">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-teal grid place-items-center shrink-0">
+                  <UserCheck size={20} className="text-white" />
+                </div>
+                <div>
+                  <h3 className="font-display font-semibold text-navy">Your next action</h3>
+                  <p className="text-sm text-navy-soft">
+                    {(() => {
+                      if (tenancy.status === "pending_invite") return "Send the invite to your counterparty";
+                      if (tenancy.status === "move_in_open" && role === "tenant") return "Complete the move-in checklist";
+                      if (tenancy.status === "awaiting_owner_review" && role === "owner") return "Review the move-in photos";
+                      if (tenancy.status === "move_in_locked" && role === "tenant") return "Start the move-out process";
+                      if (tenancy.status === "move_out_open" && role === "owner") return "Propose deductions";
+                      if (tenancy.status === "deductions_open" && role === "tenant") return "Review proposed deductions";
+                      return "View settlement details";
+                    })()}
+                  </p>
+                </div>
               </div>
-            ))}
-          </div>
-        </Card>
+              <ChevronRight size={20} className="text-teal shrink-0" />
+            </div>
+          </Card>
+        </ScrollReveal>
 
         {/* Key details */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Card className="p-5">
+          <Card className="p-5 rp-tilt-card">
             <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70 mb-2">Deposit</p>
             <p className="font-display font-bold text-2xl text-navy">{formatINR(tenancy.depositPaise)}</p>
             <p className="text-xs text-navy-soft/70 mt-1">We never move money — this is for records only.</p>
           </Card>
-          <Card className="p-5">
+          <Card className="p-5 rp-tilt-card">
             <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70 mb-2">People</p>
-            <div className="space-y-1 text-sm">
-              <p className="text-navy">
-                <span className="font-semibold">Owner:</span> {members.owner?.displayName ?? "—"}
-              </p>
-              <p className="text-navy">
-                <span className="font-semibold">Tenant:</span> {members.tenant?.displayName ?? "waiting…"}
-              </p>
+            <div className="space-y-2 text-sm">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-teal" />
+                <p className="text-navy">
+                  <span className="font-semibold">Owner:</span> {members.owner?.displayName ?? "waiting…"}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-gold" />
+                <p className="text-navy">
+                  <span className="font-semibold">Tenant:</span> {members.tenant?.displayName ?? "waiting…"}
+                </p>
+              </div>
             </div>
           </Card>
         </div>
 
-        {/* Action buttons based on status */}
+        {/* Action buttons based on role and step */}
         <ScrollReveal>
           <Card className="p-6">
-            <h3 className="font-display font-semibold text-navy mb-4">Next steps</h3>
+            <h3 className="font-display font-semibold text-navy mb-4">Pages & actions</h3>
             <div className="flex flex-wrap gap-3">
-              {["awaiting_owner_review", "move_in_disputed", "move_in_locked"].includes(tenancy.status) && (
+              {tenancy.status === "pending_invite" && (
+                <Link to={`/tenancies/${tenancy.id}/invite`}>
+                  <Button>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Send size={15} /> Send invite
+                    </span>
+                  </Button>
+                </Link>
+              )}
+
+              {tenancy.status !== "pending_invite" && (
+                <Link to={`/tenancies/${tenancy.id}/checklist`}>
+                  <Button
+                    variant={
+                      role === "tenant" && ["move_in_open", "move_in_disputed"].includes(tenancy.status)
+                        ? "primary"
+                        : "secondary"
+                    }
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <ClipboardList size={16} />
+                      {role === "tenant" && ["move_in_open", "move_in_disputed"].includes(tenancy.status)
+                        ? "Edit move-in checklist"
+                        : "Move-in checklist"}
+                    </span>
+                  </Button>
+                </Link>
+              )}
+
+              {["awaiting_owner_review", "move_in_disputed", "move_in_locked", "move_out_open", "deductions_open", "settled"].includes(
+                tenancy.status,
+              ) && (
                 <Link to={`/tenancies/${tenancy.id}/review`}>
-                  <Button variant="secondary">
-                    <ClipboardList size={16} className="inline mr-1" />
-                    {tenancy.status === "move_in_locked" ? "View review" : "Review checklist"}
+                  <Button variant={role === "owner" && tenancy.status === "awaiting_owner_review" ? "primary" : "secondary"}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <ClipboardList size={16} />
+                      {tenancy.status === "awaiting_owner_review" && role === "owner"
+                        ? "Review move-in"
+                        : "Move-in review"}
+                    </span>
                   </Button>
                 </Link>
               )}
@@ -169,101 +205,63 @@ export default function TenancyDetail() {
               {["move_in_locked", "move_out_open", "deductions_open", "settled"].includes(tenancy.status) && (
                 <>
                   <Link to={`/tenancies/${tenancy.id}/move-out`}>
-                    <Button variant="secondary">
-                      <ClipboardList size={16} className="inline mr-1" /> Move-out photos
+                    <Button
+                      variant={
+                        role === "tenant" && ["move_in_locked", "move_out_open"].includes(tenancy.status)
+                          ? "primary"
+                          : "secondary"
+                      }
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Camera size={16} />
+                        {tenancy.status === "move_in_locked" && role === "tenant"
+                          ? "Start move-out"
+                          : "Move-out media"}
+                      </span>
                     </Button>
                   </Link>
                   <Link to={`/tenancies/${tenancy.id}/compare`}>
-                    <Button variant="secondary">Compare</Button>
+                    <Button variant="secondary">
+                      <span className="inline-flex items-center gap-1.5">
+                        <ArrowLeftRight size={16} /> Comparison
+                      </span>
+                    </Button>
                   </Link>
                   <Link to={`/tenancies/${tenancy.id}/deductions`}>
-                    <Button variant="secondary">Deductions</Button>
+                    <Button
+                      variant={
+                        (role === "owner" && tenancy.status === "move_out_open") ||
+                        (role === "tenant" && tenancy.status === "deductions_open")
+                          ? "primary"
+                          : "secondary"
+                      }
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <IndianRupee size={16} />
+                        {role === "owner" ? "Propose / view deductions" : "Deductions"}
+                      </span>
+                    </Button>
                   </Link>
                   <Link to={`/tenancies/${tenancy.id}/settlement`}>
-                    <Button>Settlement & PDF</Button>
+                    <Button variant="secondary">
+                      <span className="inline-flex items-center gap-1.5">
+                        <FileText size={16} /> View settlement
+                      </span>
+                    </Button>
                   </Link>
                 </>
               )}
 
-              {["move_in_open", "awaiting_owner_review", "move_in_disputed", "move_in_locked", "move_out_open", "deductions_open", "settled"].includes(tenancy.status) && (
-                <Link to={`/tenancies/${tenancy.id}/checklist`}>
-                  <Button variant={tenancy.status === "move_in_open" ? "primary" : "secondary"}>
-                    <ClipboardList size={16} className="inline mr-1" /> Move-in checklist
-                  </Button>
-                </Link>
-              )}
+              <Link to={`/tenancies/${tenancy.id}/history`}>
+                <Button variant="ghost">
+                  <span className="inline-flex items-center gap-1.5">
+                    <HistoryIcon size={16} /> Activity history
+                  </span>
+                </Button>
+              </Link>
             </div>
           </Card>
         </ScrollReveal>
-
-        {/* Invite link */}
-        <AnimatePresence>
-          {tenancy.status === "pending_invite" && inviteUrl && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-            >
-              <Card className="p-6 border-gold/40 bg-gradient-to-br from-gold/5 to-transparent">
-                <div className="flex items-start gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-lg bg-gold/20 grid place-items-center flex-shrink-0">
-                    <Link2 size={20} className="text-gold" />
-                  </div>
-                  <div>
-                    <h3 className="font-display font-semibold text-navy">Invite link ready</h3>
-                    <p className="text-sm text-navy-soft mt-1">
-                      Send this private link to the {invite?.role ?? "other person"}. It works once and expires in 7 days.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    readOnly
-                    value={inviteUrl}
-                    className="flex-1 rounded-xl border border-navy/15 px-4 py-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal"
-                    onFocus={(e) => e.target.select()}
-                  />
-                  <motion.button
-                    onClick={copy}
-                    whileTap={{ scale: 0.95 }}
-                    className="inline-flex items-center gap-2 rounded-xl bg-navy text-white text-sm font-semibold px-5 py-2.5 hover:bg-navy-soft transition-colors"
-                  >
-                    <AnimatePresence mode="wait">
-                      {copied ? (
-                        <motion.span
-                          key="copied"
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          exit={{ scale: 0 }}
-                          className="flex items-center gap-2"
-                        >
-                          <Check size={15} /> Copied!
-                        </motion.span>
-                      ) : (
-                        <motion.span
-                          key="copy"
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          exit={{ scale: 0 }}
-                          className="flex items-center gap-2"
-                        >
-                          <Copy size={15} /> Copy
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
-                  </motion.button>
-                </div>
-              </Card>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {tenancy.status === "pending_invite" && !invite && (
-          <Card className="p-6">
-            <LoadingSkeleton className="h-6 w-48 mb-2" />
-            <LoadingSkeleton className="h-4 w-full" />
-          </Card>
-        )}
       </div>
     </InnerPageShell>
   );

@@ -9,6 +9,9 @@ import { errorHandler } from "./middleware/errorHandler";
 
 const app = express();
 
+// Trust Render / Vercel reverse proxy for rate limiting & Secure cookies
+app.set("trust proxy", 1);
+
 // ── Security middleware ──────────────────────────────────────────
 app.use(helmet());
 

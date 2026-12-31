@@ -1,21 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import InnerPageShell from "../components/ui/InnerPageShell";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import StatusBadge from "../components/ui/StatusBadge";
 import LoadingSkeleton from "../components/ui/LoadingSkeleton";
-import { api, uploadFile, ApiClientError } from "../lib/api";
-import { compressImage } from "../lib/image";
-import type { ChecklistResponse, ChecklistItem } from "../lib/types";
-import { Camera, Loader2, CheckCircle, AlertCircle } from "lucide-react";
+import ItemMediaManager from "../components/ItemMediaManager";
+import NoAccess from "./NoAccess";
+import { api, ApiClientError } from "../lib/api";
+import type { ChecklistResponse, ChecklistItem, ChecklistPhoto } from "../lib/types";
+import { CheckCircle, Sparkles, ArrowLeftRight, Video, Eye, Clock } from "lucide-react";
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiClientError ? e.message : fallback;
 }
 
-function MoveOutItem({
+function MoveOutItemCard({
   item,
   canUpload,
   onUploaded,
@@ -23,115 +24,91 @@ function MoveOutItem({
 }: {
   item: ChecklistItem;
   canUpload: boolean;
-  onUploaded: (itemId: string, photo: ChecklistItem["photos"][number]) => void;
+  onUploaded: (itemId: string, photo: ChecklistPhoto) => void;
   onDeleted: (itemId: string, photoId: string) => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const photos = item.photos.filter((p) => p.phase === "move_out");
-
-  const pick = async (file: File) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const blob = await compressImage(file);
-      const res = await uploadFile<{ photo: ChecklistItem["photos"][number] }>(
-        `/items/${item.id}/photos?phase=move_out`,
-        blob,
-      );
-      onUploaded(item.id, res.photo);
-    } catch (e) {
-      setError(errMsg(e, "Upload failed — try again"));
-    } finally {
-      setBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  };
-
-  const remove = async (photoId: string) => {
-    try {
-      await api(`/photos/${photoId}`, { method: "DELETE" });
-      onDeleted(item.id, photoId);
-    } catch (e) {
-      setError(errMsg(e, "Could not delete photo"));
-    }
-  };
+  const moveInMedia = item.photos.filter((p) => p.phase === "move_in");
+  const moveOutMedia = item.photos.filter((p) => p.phase === "move_out");
 
   return (
-    <div className="rounded-xl border border-navy/10 bg-bg/50 p-4">
-      <div className="flex items-start justify-between mb-2">
+    <div className="rounded-xl border border-navy/10 bg-bg/50 p-4 space-y-4">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-semibold text-navy">{item.name}</p>
-          <p className="text-xs text-navy-soft mt-0.5">Move-in condition: <span className="font-semibold capitalize">{item.condition}</span></p>
+          <p className="text-xs text-navy-soft mt-0.5">
+            Locked move-in condition: <span className="font-semibold capitalize">{item.condition}</span>
+            {item.note ? ` · “${item.note}”` : ""}
+          </p>
         </div>
-        {photos.length > 0 && (
-          <span className="flex items-center gap-1 text-xs text-teal font-semibold">
-            <CheckCircle size={14} /> {photos.length}
+        {moveOutMedia.length > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2.5 py-0.5 text-xs text-teal font-semibold">
+            <CheckCircle size={13} /> {moveOutMedia.length} captured
           </span>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2 mt-3">
-        {photos.map((p) => (
-          <motion.div
-            key={p.id}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="relative group"
-          >
-            <img
-              src={`/api/photos/${p.id}/image`}
-              alt={`Move-out photo of ${item.name}`}
-              className="w-20 h-20 object-cover rounded-lg border border-navy/10"
-            />
-            {canUpload && (
-              <button
-                onClick={() => remove(p.id)}
-                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-coral text-white text-[10px] grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity"
-              >
-                ×
-              </button>
-            )}
-          </motion.div>
-        ))}
-        {canUpload && (
-          <>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void pick(f);
-              }}
-            />
-            <motion.button
-              onClick={() => fileRef.current?.click()}
-              disabled={busy}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              className="w-20 h-20 rounded-lg border-2 border-dashed border-teal/40 text-teal grid place-items-center hover:bg-teal-soft/50 transition-colors disabled:opacity-50"
-            >
-              {busy ? <Loader2 size={18} className="animate-spin" /> : <Camera size={20} />}
-            </motion.button>
-          </>
+      {/* Move-in photo guide (always shown side-by-side while capturing move-out media) */}
+      <div className="rounded-xl bg-white border border-teal/20 p-3">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-teal mb-2">
+          <Eye size={14} />
+          <span>Move-in photo guide (match this angle and lighting)</span>
+        </div>
+        {moveInMedia.length === 0 ? (
+          <p className="text-xs text-navy-soft/70">No move-in media was attached to this item.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2.5">
+            {moveInMedia.map((p) => {
+              const isVideo = Boolean(p.isVideo || p.contentType?.startsWith("video/"));
+              return isVideo ? (
+                <div
+                  key={p.id}
+                  className="relative w-32 h-24 rounded-lg overflow-hidden border border-navy/10 bg-navy/5"
+                >
+                  <video
+                    src={`/api/photos/${p.id}/image`}
+                    controls
+                    preload="metadata"
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute top-1 left-1 rounded bg-navy/80 text-white text-[10px] px-1.5 py-0.5 inline-flex items-center gap-1 pointer-events-none">
+                    <Video size={10} /> Move-in
+                  </span>
+                </div>
+              ) : (
+                <div key={p.id} className="relative w-24 h-24 rounded-lg overflow-hidden border border-navy/10">
+                  <img
+                    src={`/api/photos/${p.id}/image`}
+                    alt={`Move-in guide for ${item.name}`}
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute bottom-1 left-1 rounded bg-navy/75 text-white text-[9px] font-semibold px-1.5 py-0.5">
+                    Move-in
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
-      <AnimatePresence>
-        {error && (
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="text-xs text-coral mt-2 flex items-center gap-1"
-          >
-            <AlertCircle size={12} /> {error}
-          </motion.p>
-        )}
-      </AnimatePresence>
+
+      {/* Move-out media uploader (passes moveInMedia to live camera ghost overlay too) */}
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-navy-soft/70">
+          Move-out evidence
+        </p>
+        <ItemMediaManager
+          itemId={item.id}
+          itemName={item.name}
+          phase="move_out"
+          photos={moveOutMedia}
+          editable={canUpload}
+          guidePhotos={moveInMedia}
+          guideCondition={item.condition}
+          guideNote={item.note}
+          onUploaded={(photo) => onUploaded(item.id, photo)}
+          onDeleted={(photoId) => onDeleted(item.id, photoId)}
+        />
+      </div>
     </div>
   );
 }
@@ -139,14 +116,21 @@ function MoveOutItem({
 export default function MoveOut() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<ChecklistResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [moveOutDate, setMoveOutDate] = useState(new Date().toISOString().slice(0, 10));
   const [starting, setStarting] = useState(false);
 
   const load = () =>
     api<ChecklistResponse>(`/tenancies/${id}/checklist`)
       .then(setData)
-      .catch((e) => setError(errMsg(e, "Failed to load")));
+      .catch((e) =>
+        setError({
+          status: e instanceof ApiClientError ? e.status : undefined,
+          message: errMsg(e, "Failed to load move-out page"),
+        }),
+      );
 
   useEffect(() => {
     void load();
@@ -155,24 +139,28 @@ export default function MoveOut() {
 
   const start = async () => {
     setStarting(true);
+    setActionError(null);
     try {
       await api(`/tenancies/${id}/start-move-out`, {
         method: "POST",
         body: { actualMoveOutDate: moveOutDate || undefined },
       });
+      setNotice("Move-out started! Upload move-out photos or videos matching each move-in photo guide.");
       await load();
     } catch (e) {
-      setError(errMsg(e, "Could not start move-out"));
+      setActionError(errMsg(e, "Could not start move-out"));
     } finally {
       setStarting(false);
     }
   };
 
+  if (error?.status === 403) return <NoAccess />;
+
   if (error) {
     return (
       <InnerPageShell title="Error" subtitle="Could not load move-out checklist.">
         <Card className="p-8">
-          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error}</p>
+          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error.message}</p>
         </Card>
       </InnerPageShell>
     );
@@ -192,60 +180,96 @@ export default function MoveOut() {
 
   const { tenancy, role, rooms } = data;
   const canUpload = role === "tenant" && tenancy.status === "move_out_open";
-  const totalPhotos = rooms.reduce((sum, r) => sum + r.items.reduce((s, i) => s + i.photos.filter((p) => p.phase === "move_out").length, 0), 0);
-  const totalItems = rooms.reduce((sum, r) => sum + r.items.length, 0);
+  const allItems = rooms.flatMap((r) => r.items);
+  const itemsCaptured = allItems.filter((i) => i.photos.some((p) => p.phase === "move_out")).length;
+  const totalItems = allItems.length;
 
   return (
     <InnerPageShell
-      title="Move-out photos"
-      subtitle={tenancy.propertyLabel}
+      title="Move-out evidence"
+      subtitle={`${tenancy.propertyLabel} · you are the ${role}`}
       actions={<StatusBadge status={tenancy.status} />}
     >
       <div className="max-w-4xl space-y-6">
-        {/* Progress */}
-        {tenancy.status === "move_out_open" && totalItems > 0 && (
-          <Card className="p-6">
-            <div className="flex items-center justify-between mb-3">
+        <AnimatePresence>
+          {notice && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-xl bg-teal-soft border border-teal/25 px-4 py-3 text-sm text-teal font-medium"
+            >
+              {notice}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Progress + Compare CTAs */}
+        {["move_out_open", "deductions_open", "settled"].includes(tenancy.status) && totalItems > 0 && (
+          <Card className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display font-semibold text-navy">Move-out progress</h3>
+                <h3 className="font-display font-semibold text-navy">Move-out capture progress</h3>
                 <p className="text-sm text-navy-soft mt-1">
-                  {totalPhotos} of {totalItems} items photographed
+                  {itemsCaptured} of {totalItems} item(s) have move-out photos or videos
                 </p>
               </div>
               <p className="font-display font-bold text-2xl text-teal">
-                {Math.round((totalPhotos / totalItems) * 100)}%
+                {Math.round((itemsCaptured / totalItems) * 100)}%
               </p>
             </div>
             <div className="h-2 bg-navy/10 rounded-full overflow-hidden">
               <motion.div
                 initial={{ width: 0 }}
-                animate={{ width: `${(totalPhotos / totalItems) * 100}%` }}
+                animate={{ width: `${(itemsCaptured / totalItems) * 100}%` }}
                 transition={{ duration: 0.5 }}
                 className="h-full bg-gradient-to-r from-teal to-teal/70"
               />
             </div>
+
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link to={`/tenancies/${tenancy.id}/compare?mode=ai`}>
+                <Button>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles size={15} /> Compare with AI
+                  </span>
+                </Button>
+              </Link>
+              <Link to={`/tenancies/${tenancy.id}/compare?mode=manual`}>
+                <Button variant="secondary">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ArrowLeftRight size={15} /> Compare manually
+                  </span>
+                </Button>
+              </Link>
+            </div>
           </Card>
         )}
 
-        {tenancy.status === "move_in_locked" && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
+        {/* Start move-out card — Tenant only! */}
+        {tenancy.status === "move_in_locked" && role === "tenant" && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
             <Card className="p-6">
-              <h3 className="font-display font-semibold text-navy mb-4">Start move-out</h3>
+              <h3 className="font-display font-semibold text-navy mb-2">Start move-out</h3>
               <p className="text-sm text-navy-soft mb-5">
-                The move-in record is locked. When you move out, photograph the same items so both
-                sides can compare condition.
+                The move-in record is permanently locked. Start move-out to upload photos or videos of the same items
+                using your move-in photo guide.
               </p>
+              {actionError && (
+                <p className="text-sm text-coral bg-coral-soft rounded-lg px-3 py-2 mb-4">{actionError}</p>
+              )}
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-navy-soft mb-1.5">Actual move-out date</label>
+                  <label htmlFor="actual-move-out" className="block text-xs font-semibold text-navy-soft mb-1.5">
+                    Actual move-out date
+                  </label>
                   <input
+                    id="actual-move-out"
                     type="date"
+                    min={tenancy.moveInDate}
                     value={moveOutDate}
                     onChange={(e) => setMoveOutDate(e.target.value)}
-                    className="w-full rounded-xl border border-navy/15 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all"
+                    className="w-full sm:w-64 rounded-xl border border-navy/15 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
                   />
                 </div>
                 <Button onClick={start} disabled={starting} loading={starting}>
@@ -256,15 +280,17 @@ export default function MoveOut() {
           </motion.div>
         )}
 
-        {tenancy.status === "move_out_open" && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-sm text-navy-soft bg-teal-soft/50 border border-teal/20 rounded-xl px-4 py-3"
-          >
-            Photograph each item as it is <strong>now</strong> — same angles help. The owner will
-            see these next to the locked move-in photos.
-          </motion.div>
+        {tenancy.status === "move_in_locked" && role === "owner" && (
+          <Card className="p-6 flex items-start gap-3">
+            <Clock size={20} className="text-gold shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-display font-semibold text-navy">Waiting for tenant to start move-out</h3>
+              <p className="text-sm text-navy-soft mt-1">
+                Only the tenant starts move-out and uploads move-out photos or videos. Once uploaded, both of you can
+                compare every item and record your agreement or disagreement.
+              </p>
+            </div>
+          </Card>
         )}
 
         {rooms.map((room, idx) => (
@@ -281,9 +307,9 @@ export default function MoveOut() {
                 </span>
                 {room.name}
               </h2>
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {room.items.map((item) => (
-                  <MoveOutItem
+                  <MoveOutItemCard
                     key={item.id}
                     item={item}
                     canUpload={canUpload}

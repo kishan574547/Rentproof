@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import InnerPageShell from "../components/ui/InnerPageShell";
@@ -6,30 +6,24 @@ import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import StatusBadge from "../components/ui/StatusBadge";
 import LoadingSkeleton from "../components/ui/LoadingSkeleton";
-import { api, uploadFile, ApiClientError } from "../lib/api";
-import { compressImage } from "../lib/image";
-import { CONDITION_OPTIONS, type ChecklistResponse, type ChecklistRoom, type ChecklistItem } from "../lib/types";
-import type { ItemCondition } from "@rentproof/shared";
-import { Camera, Plus, Trash2, Send, Loader2 } from "lucide-react";
+import ItemMediaManager from "../components/ItemMediaManager";
+import NoAccess from "./NoAccess";
+import { api, ApiClientError } from "../lib/api";
+import {
+  CONDITION_OPTIONS,
+  type ChecklistResponse,
+  type ChecklistRoom,
+  type ChecklistItem,
+  type ChecklistPhoto,
+} from "../lib/types";
+import type { ItemCondition, ItemComment } from "@rentproof/shared";
+import { Camera, Plus, Trash2, Send, CheckCircle2, AlertCircle, MessageSquarePlus, Loader2 } from "lucide-react";
 
 const input =
   "w-full rounded-xl border border-navy/15 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal bg-white";
 
 function errMsg(e: unknown, fallback: string) {
   return e instanceof ApiClientError ? e.message : fallback;
-}
-
-/** Warn before leaving while there are unsaved text edits. */
-function useUnsavedWarning(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
 }
 
 // ── One item card ────────────────────────────────────────────────
@@ -40,22 +34,31 @@ function ItemCard({
   onDelete,
   onPhotoUploaded,
   onPhotoDeleted,
+  onCommentAdded,
   setDirty,
 }: {
   item: ChecklistItem;
   editable: boolean;
   onPatch: (itemId: string, patch: Partial<ChecklistItem>) => void;
   onDelete: (itemId: string) => void;
-  onPhotoUploaded: (itemId: string, photo: ChecklistItem["photos"][number]) => void;
+  onPhotoUploaded: (itemId: string, photo: ChecklistPhoto) => void;
   onPhotoDeleted: (itemId: string, photoId: string) => void;
+  onCommentAdded: (itemId: string, comment: ItemComment) => void;
   setDirty: (d: boolean) => void;
 }) {
   const [name, setName] = useState(item.name);
   const [note, setNote] = useState(item.note ?? "");
+  const [commentOpen, setCommentOpen] = useState(false);
+  const [commentText, setCommentText] = useState("");
+  const [commentBusy, setCommentBusy] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [itemError, setItemError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+
+  const flashSaved = (msg: string) => {
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), 2200);
+  };
 
   const saveName = async () => {
     if (name.trim() === item.name || !name.trim()) {
@@ -63,9 +66,11 @@ function ItemCard({
       return;
     }
     setSaving(true);
+    setItemError(null);
     try {
       await api(`/items/${item.id}`, { method: "PATCH", body: { name: name.trim() } });
       onPatch(item.id, { name: name.trim() });
+      flashSaved("Saved item name.");
     } catch (e) {
       setItemError(errMsg(e, "Could not save name"));
       setName(item.name);
@@ -77,10 +82,12 @@ function ItemCard({
   const saveNote = async () => {
     if ((note.trim() || "") === (item.note ?? "")) return;
     setSaving(true);
+    setItemError(null);
     try {
       await api(`/items/${item.id}`, { method: "PATCH", body: { note: note.trim() || "" } });
       onPatch(item.id, { note: note.trim() || undefined });
       setDirty(false);
+      flashSaved("Saved note.");
     } catch (e) {
       setItemError(errMsg(e, "Could not save note"));
     } finally {
@@ -89,44 +96,19 @@ function ItemCard({
   };
 
   const setCondition = async (condition: ItemCondition) => {
+    setItemError(null);
     try {
       await api(`/items/${item.id}`, { method: "PATCH", body: { condition } });
       onPatch(item.id, { condition });
+      flashSaved("Updated condition.");
     } catch (e) {
       setItemError(errMsg(e, "Could not save condition"));
     }
   };
 
-  const pickPhoto = async (file: File) => {
-    setUploading(true);
-    setItemError(null);
-    try {
-      const blob = await compressImage(file);
-      const res = await uploadFile<{ photo: ChecklistItem["photos"][number] }>(
-        `/items/${item.id}/photos?phase=move_in`,
-        blob,
-      );
-      onPhotoUploaded(item.id, res.photo);
-    } catch (e) {
-      // Text fields are untouched — nothing is lost on upload failure.
-      setItemError(errMsg(e, "Photo upload failed — your text is safe, try again"));
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  };
-
-  const removePhoto = async (photoId: string) => {
-    try {
-      await api(`/photos/${photoId}`, { method: "DELETE" });
-      onPhotoDeleted(item.id, photoId);
-    } catch (e) {
-      setItemError(errMsg(e, "Could not delete photo"));
-    }
-  };
-
   const removeItem = async () => {
-    if (!window.confirm(`Delete "${item.name}" and its photos?`)) return;
+    if (!window.confirm(`Delete "${item.name}" and its media?`)) return;
+    setItemError(null);
     try {
       await api(`/items/${item.id}`, { method: "DELETE" });
       onDelete(item.id);
@@ -135,10 +117,45 @@ function ItemCard({
     }
   };
 
+  const moveInMedia = item.photos.filter((p) => p.phase === "move_in");
+  const comments = item.comments ?? [];
+
+  const sendComment = async () => {
+    if (!commentText.trim()) return;
+    setCommentBusy(true);
+    setItemError(null);
+    try {
+      const res = await api<{ comment: ItemComment }>(`/items/${item.id}/comments`, {
+        method: "POST",
+        body: { text: commentText.trim(), phase: "move_in" },
+      });
+      onCommentAdded(item.id, res.comment);
+      setCommentText("");
+      setCommentOpen(false);
+      flashSaved("Comment added.");
+    } catch (e) {
+      setItemError(errMsg(e, "Could not add comment"));
+    } finally {
+      setCommentBusy(false);
+    }
+  };
+
   return (
     <div className="rounded-xl border border-navy/10 bg-bg/50 p-4">
+      {item.latestOwnerResponse?.status === "disputed" && (
+        <div className="mb-3 rounded-lg bg-coral-soft border border-coral/25 px-3 py-2 text-xs text-navy">
+          <span className="font-bold text-coral uppercase">Disputed by owner: </span>
+          {item.latestOwnerResponse.note}
+          {item.latestOwnerResponse.proposedCondition && (
+            <span className="block mt-0.5 text-navy-soft">
+              Suggested condition: <strong className="capitalize">{item.latestOwnerResponse.proposedCondition}</strong>
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="flex items-start gap-2">
-        <div className="flex-1 grid grid-cols-1 sm:grid-cols-[1fr_150px] gap-2">
+        <div className="flex-1 grid grid-cols-1 sm:grid-cols-[1fr_160px] gap-2">
           <input
             value={name}
             disabled={!editable || saving}
@@ -152,15 +169,23 @@ function ItemCard({
             disabled={!editable}
             onChange={(e) => setCondition(e.target.value as ItemCondition)}
             className={input}
+            aria-label={`Condition for ${item.name}`}
           >
             {CONDITION_OPTIONS.map((c) => (
-              <option key={c.value} value={c.value}>{c.label}</option>
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
             ))}
           </select>
         </div>
         {editable && (
-          <button onClick={removeItem} className="p-2 text-coral/70 hover:text-coral" title="Delete item">
-            <Trash2 size={16} />
+          <button
+            type="button"
+            onClick={removeItem}
+            className="inline-flex items-center gap-1 rounded-lg border border-coral/30 px-2.5 py-2 text-xs font-semibold text-coral hover:bg-coral-soft transition-colors"
+            title="Delete item"
+          >
+            <Trash2 size={14} /> Delete
           </button>
         )}
       </div>
@@ -172,60 +197,104 @@ function ItemCard({
           setNote(e.target.value);
           setDirty(true);
         }}
-        placeholder="Note (e.g. small scuff on left side) — optional"
+        onBlur={() => {
+          if (editable && (note.trim() || "") !== (item.note ?? "")) {
+            void saveNote();
+          }
+        }}
+        placeholder="Condition note (e.g. small scuff near left corner) — optional"
         rows={2}
         className={`${input} mt-2 resize-none`}
       />
-      {editable && note !== (item.note ?? "") && (
-        <button onClick={saveNote} disabled={saving} className="mt-1 text-xs font-semibold text-teal hover:underline">
-          Save note
-        </button>
+      <div className="flex items-center justify-between mt-1">
+        {editable && note !== (item.note ?? "") ? (
+          <button
+            type="button"
+            onClick={saveNote}
+            disabled={saving}
+            className="text-xs font-semibold text-teal hover:underline"
+          >
+            Save note
+          </button>
+        ) : (
+          <span />
+        )}
+        {savedNotice && <span className="text-xs font-semibold text-teal">{savedNotice}</span>}
+      </div>
+
+      {/* Media manager: [Take photo] [Upload photo/video] [Update photo] [Delete] + preview/progress/retry */}
+      <ItemMediaManager
+        itemId={item.id}
+        itemName={item.name}
+        phase="move_in"
+        photos={moveInMedia}
+        editable={editable}
+        onUploaded={(photo) => onPhotoUploaded(item.id, photo)}
+        onDeleted={(photoId) => onPhotoDeleted(item.id, photoId)}
+      />
+
+      {/* Move-in comments thread + [Add comment] */}
+      {comments.length > 0 && (
+        <div className="mt-3 space-y-1.5 border-t border-navy/10 pt-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-navy-soft/70">Comments</p>
+          {comments.map((c) => (
+            <div key={c.id} className="rounded-lg bg-white border border-navy/10 px-3 py-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-navy">
+                  {c.authorName}{" "}
+                  <span className="text-[10px] uppercase font-bold text-teal">({c.authorRole})</span>
+                </span>
+                <span className="text-[10px] text-navy-soft/60">
+                  {new Date(c.createdAt).toLocaleString()}
+                </span>
+              </div>
+              <p className="text-navy-soft mt-0.5">{c.text}</p>
+            </div>
+          ))}
+        </div>
       )}
 
-      {/* Photos */}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {item.photos.filter((p) => p.phase === "move_in").map((p) => (
-          <div key={p.id} className="relative group">
-            <img
-              src={`/api/photos/${p.id}/image`}
-              alt={`Photo of ${item.name}`}
-              className="w-20 h-20 object-cover rounded-lg border border-navy/10"
-            />
-            {editable && (
-              <button
-                onClick={() => removePhoto(p.id)}
-                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-coral text-white text-[10px] grid place-items-center opacity-0 group-hover:opacity-100"
-                title="Delete photo"
-              >
-                ×
-              </button>
-            )}
-          </div>
-        ))}
-        {editable && (
-          <>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void pickPhoto(f);
-              }}
-            />
+      {editable && (
+        <div className="mt-2.5">
+          {!commentOpen ? (
             <button
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="w-20 h-20 rounded-lg border-2 border-dashed border-teal/40 text-teal grid place-items-center hover:bg-teal-soft/50 transition-colors disabled:opacity-50"
-              title="Add photo"
+              type="button"
+              onClick={() => setCommentOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-navy/20 bg-white text-navy text-xs font-semibold px-3 py-1.5 hover:border-teal hover:text-teal transition-colors"
             >
-              {uploading ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
+              <MessageSquarePlus size={13} /> Add comment
             </button>
-          </>
-        )}
-      </div>
+          ) : (
+            <div className="mt-2 space-y-2 rounded-xl border border-teal/30 bg-white p-3">
+              <textarea
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                rows={2}
+                placeholder="Add a comment or reply to the owner…"
+                className="w-full rounded-lg border border-navy/15 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void sendComment()}
+                  disabled={commentBusy || !commentText.trim()}
+                  className="rounded-lg bg-navy text-white text-xs font-semibold px-3 py-1.5 disabled:opacity-50 inline-flex items-center gap-1"
+                >
+                  {commentBusy ? <Loader2 size={12} className="animate-spin" /> : <MessageSquarePlus size={12} />}
+                  Add comment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCommentOpen(false)}
+                  className="text-xs text-navy-soft px-2 py-1.5"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {itemError && <p className="text-xs text-coral mt-2">{itemError}</p>}
     </div>
@@ -268,31 +337,44 @@ function AddItemForm({ roomId, onAdded }: { roomId: string; onAdded: (item: Chec
   if (!open) {
     return (
       <button
+        type="button"
         onClick={() => setOpen(true)}
-        className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-teal hover:underline"
+        className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-teal/40 bg-teal-soft/40 px-3.5 py-2 text-xs font-semibold text-teal hover:bg-teal-soft transition-colors"
       >
-        <Plus size={15} /> Add item
+        <Plus size={14} /> Add item
       </button>
     );
   }
 
   return (
-    <form onSubmit={submit} noValidate className="mt-2 rounded-xl border border-teal/30 bg-teal-soft/30 p-3 space-y-2">
+    <form onSubmit={submit} noValidate className="mt-3 rounded-xl border border-teal/30 bg-teal-soft/30 p-3.5 space-y-2.5">
       {error && <p className="text-xs text-coral bg-coral-soft rounded px-2 py-1">{error}</p>}
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Item name" className={input} autoFocus />
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Item name (e.g. Ceiling fan, Wardrobe)"
+        className={input}
+        autoFocus
+      />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <select value={condition} onChange={(e) => setCondition(e.target.value as ItemCondition)} className={input}>
           {CONDITION_OPTIONS.map((c) => (
-            <option key={c.value} value={c.value}>{c.label}</option>
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
           ))}
         </select>
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" className={input} />
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Condition note (optional)" className={input} />
       </div>
       <div className="flex gap-2">
-        <button type="submit" disabled={busy || !name.trim()} className="rounded-lg bg-teal text-white text-sm font-semibold px-4 py-1.5 disabled:opacity-50">
-          {busy ? "Adding…" : "Add"}
+        <button
+          type="submit"
+          disabled={busy || !name.trim()}
+          className="rounded-lg bg-teal text-white text-xs font-semibold px-4 py-2 disabled:opacity-50"
+        >
+          {busy ? "Adding…" : "Add item"}
         </button>
-        <button type="button" onClick={() => setOpen(false)} className="text-sm text-navy-soft px-3 py-1.5">
+        <button type="button" onClick={() => setOpen(false)} className="text-xs font-semibold text-navy-soft px-3 py-2">
           Cancel
         </button>
       </div>
@@ -304,19 +386,22 @@ function AddItemForm({ roomId, onAdded }: { roomId: string; onAdded: (item: Chec
 export default function Checklist() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<ChecklistResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [newRoom, setNewRoom] = useState("");
   const [addingRoom, setAddingRoom] = useState(false);
 
-  useUnsavedWarning(dirty);
-
   const load = () =>
     api<ChecklistResponse>(`/tenancies/${id}/checklist`)
       .then(setData)
-      .catch((e) => setError(errMsg(e, "Failed to load checklist")));
+      .catch((e) =>
+        setError({
+          status: e instanceof ApiClientError ? e.status : undefined,
+          message: errMsg(e, "Failed to load checklist"),
+        }),
+      );
 
   useEffect(() => {
     void load();
@@ -356,8 +441,9 @@ export default function Checklist() {
       setData((d) =>
         d ? { ...d, rooms: d.rooms.map((r) => (r.id === room.id ? { ...r, name: name.trim() } : r)) } : d,
       );
+      setNotice({ kind: "success", text: `Renamed room to "${name.trim()}".` });
     } catch (e) {
-      setNotice(errMsg(e, "Could not rename room"));
+      setNotice({ kind: "error", text: errMsg(e, "Could not rename room") });
     }
   };
 
@@ -366,15 +452,16 @@ export default function Checklist() {
     try {
       await api(`/rooms/${room.id}`, { method: "DELETE" });
       setData((d) => (d ? { ...d, rooms: d.rooms.filter((r) => r.id !== room.id) } : d));
+      setNotice({ kind: "success", text: `Deleted room "${room.name}".` });
     } catch (e) {
-      setNotice(errMsg(e, "Could not delete room"));
+      setNotice({ kind: "error", text: errMsg(e, "Could not delete room") });
     }
   };
 
   const addRoom = async (e: FormEvent) => {
     e.preventDefault();
     if (!newRoom.trim()) {
-      setNotice("Please enter a room name");
+      setNotice({ kind: "error", text: "Please enter a room name" });
       return;
     }
     setAddingRoom(true);
@@ -385,14 +472,15 @@ export default function Checklist() {
       });
       setData((d) => (d ? { ...d, rooms: [...d.rooms, { ...res.room, items: [] }] } : d));
       setNewRoom("");
+      setNotice({ kind: "success", text: `Added room "${res.room.name}".` });
     } catch (err) {
-      setNotice(errMsg(err, "Could not add room"));
+      setNotice({ kind: "error", text: errMsg(err, "Could not add room") });
     } finally {
       setAddingRoom(false);
     }
   };
 
-  const appendItem = (roomId: string, item: ChecklistItem) =>
+  const appendItem = (roomId: string, item: ChecklistItem) => {
     setData((d) =>
       d
         ? {
@@ -403,28 +491,34 @@ export default function Checklist() {
           }
         : d,
     );
+    setNotice({ kind: "success", text: `Added item "${item.name}".` });
+  };
 
   const submit = async () => {
-    if (!window.confirm("Submit this checklist for the owner's review? You can still fix disputes afterwards.")) return;
     setSubmitting(true);
     setNotice(null);
     try {
       await api(`/tenancies/${id}/submit-checklist`, { method: "POST" });
       setDirty(false);
       await load();
-      setNotice("Submitted — the owner has been notified. Status: Awaiting review.");
+      setNotice({
+        kind: "success",
+        text: "Move-in checklist submitted! Waiting for the owner to review each item.",
+      });
     } catch (e) {
-      setNotice(errMsg(e, "Could not submit"));
+      setNotice({ kind: "error", text: errMsg(e, "Could not submit move-in checklist") });
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (error?.status === 403) return <NoAccess />;
+
   if (error) {
     return (
       <InnerPageShell title="Error" subtitle="Could not load checklist.">
         <Card className="p-8">
-          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error}</p>
+          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error.message}</p>
         </Card>
       </InnerPageShell>
     );
@@ -440,9 +534,11 @@ export default function Checklist() {
   }
 
   const { editable, rooms, tenancy, role } = data;
-  const totalItems = rooms.reduce((sum, r) => sum + r.items.length, 0);
-  const totalPhotos = rooms.reduce((sum, r) => sum + r.items.reduce((s, i) => s + i.photos.filter((p) => p.phase === "move_in").length, 0), 0);
-  const progressPercent = totalItems > 0 ? Math.round((totalPhotos / Math.max(totalItems, 1)) * 100) : 0;
+  const allItems = rooms.flatMap((r) => r.items);
+  const totalItems = allItems.length;
+  const itemsWithMedia = allItems.filter((i) => i.photos.some((p) => p.phase === "move_in")).length;
+  const totalMedia = allItems.reduce((s, i) => s + i.photos.filter((p) => p.phase === "move_in").length, 0);
+  const progressPercent = totalItems > 0 ? Math.min(100, Math.round((itemsWithMedia / totalItems) * 100)) : 0;
 
   return (
     <InnerPageShell
@@ -456,14 +552,14 @@ export default function Checklist() {
         <Card className="p-6">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h3 className="font-display font-semibold text-navy">Progress</h3>
+              <h3 className="font-display font-semibold text-navy">Checklist coverage</h3>
               <p className="text-sm text-navy-soft mt-1">
-                {totalPhotos} photos across {totalItems} items in {rooms.length} rooms
+                {totalMedia} photo/video file(s) across {totalItems} item(s) in {rooms.length} room(s)
               </p>
             </div>
             <div className="text-right">
               <p className="font-display font-bold text-2xl text-teal">{progressPercent}%</p>
-              <p className="text-xs text-navy-soft">complete</p>
+              <p className="text-xs text-navy-soft">items with media</p>
             </div>
           </div>
           <div className="h-2 bg-navy/10 rounded-full overflow-hidden">
@@ -483,158 +579,206 @@ export default function Checklist() {
             className="text-sm text-navy-soft bg-white border border-navy/10 rounded-xl px-4 py-3"
           >
             {tenancy.status === "awaiting_owner_review"
-              ? "Submitted — awaiting the owner's review. Silence is never acceptance; nothing changes until they respond."
-              : "This checklist is locked and read-only."}
+              ? "Submitted — awaiting the owner's review. Silence is never acceptance; nothing locks until the owner accepts every item."
+              : role === "owner" && ["move_in_open", "move_in_disputed"].includes(tenancy.status)
+                ? "Read-only — the tenant builds and submits the move-in checklist."
+                : "This move-in record is locked and read-only."}
           </motion.div>
         )}
+
         {editable && (
           <p className="text-sm text-navy-soft">
-            Photograph each item as it is <em>today</em>. Add rooms and items, then submit for review.
+            Document every room and item with photos or short videos (up to 30s), condition, and notes, then click{" "}
+            <strong>Submit move-in</strong>. Do not include ID or bank details.
           </p>
         )}
+
         <AnimatePresence>
           {notice && (
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="text-sm text-teal bg-teal-soft border border-teal/20 rounded-xl px-4 py-3"
+              className={`text-sm rounded-xl px-4 py-3 flex items-center gap-2 border ${
+                notice.kind === "success"
+                  ? "text-teal bg-teal-soft border-teal/20"
+                  : "text-coral bg-coral-soft border-coral/20"
+              }`}
             >
-              {notice}
+              {notice.kind === "success" ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+              <span>{notice.text}</span>
             </motion.div>
           )}
         </AnimatePresence>
 
-        <div className="space-y-6">
-        {rooms.map((room, roomIdx) => (
-          <motion.section
-            key={room.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: roomIdx * 0.05 }}
-          >
-            <Card className="p-6">
-            <div className="flex items-center gap-2 mb-4">
-              {editable ? (
-                <input
-                  key={room.id + room.name}
-                  defaultValue={room.name}
-                  onBlur={(e) => renameRoom(room, e.target.value)}
-                  className="font-display font-semibold text-lg text-navy bg-transparent border-b border-transparent hover:border-navy/20 focus:border-teal focus:outline-none flex-1"
-                />
-              ) : (
-                <h2 className="font-display font-semibold text-lg text-navy flex-1">{room.name}</h2>
-              )}
-              <span className="text-xs text-navy-soft bg-navy/5 rounded-full px-2 py-1">
-                {room.items.length} items
-              </span>
-              {editable && (
-                <button onClick={() => deleteRoom(room)} className="p-1.5 text-coral/70 hover:text-coral" title="Delete room">
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-3">
-              {room.items.map((item) => (
-                <ItemCard
-                  key={item.id}
-                  item={item}
-                  editable={editable}
-                  setDirty={setDirty}
-                  onPatch={(itemId, patch) => {
-                    const ownerRoom = rooms.find((r) => r.id === room.id);
-                    if (ownerRoom) updateItemInState(room.id, itemId, patch);
-                  }}
-                  onDelete={(itemId) => removeItemFromState(room.id, itemId)}
-                  onPhotoUploaded={(itemId, photo) =>
-                    setData((d) =>
-                      d
-                        ? {
-                            ...d,
-                            rooms: d.rooms.map((r) =>
-                              r.id === room.id
-                                ? {
-                                    ...r,
-                                    items: r.items.map((i) =>
-                                      i.id === itemId ? { ...i, photos: [...i.photos, photo] } : i,
-                                    ),
-                                  }
-                                : r,
-                            ),
-                          }
-                        : d,
-                    )
-                  }
-                  onPhotoDeleted={(itemId, photoId) =>
-                    setData((d) =>
-                      d
-                        ? {
-                            ...d,
-                            rooms: d.rooms.map((r) =>
-                              r.id === room.id
-                                ? {
-                                    ...r,
-                                    items: r.items.map((i) =>
-                                      i.id === itemId
-                                        ? { ...i, photos: i.photos.filter((p) => p.id !== photoId) }
-                                        : i,
-                                    ),
-                                  }
-                                : r,
-                            ),
-                          }
-                        : d,
-                    )
-                  }
-                />
-              ))}
-            </div>
-
-            {editable && <AddItemForm roomId={room.id} onAdded={(item) => appendItem(room.id, item)} />}
-            </Card>
-          </motion.section>
-        ))}
-
+        {/* Add room form */}
         {editable && (
-          <form onSubmit={addRoom} noValidate className="flex gap-2">
+          <form onSubmit={addRoom} noValidate className="flex flex-col sm:flex-row gap-2">
             <input
               value={newRoom}
               onChange={(e) => setNewRoom(e.target.value)}
-              placeholder="Add a room (e.g. Bedroom, Kitchen)"
-              className="flex-1 rounded-xl border border-navy/15 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all"
+              placeholder="Room name (e.g. Bedroom, Kitchen, Bathroom)"
+              className="flex-1 rounded-xl border border-navy/15 bg-white px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal focus:border-teal transition-all"
             />
-            <Button type="submit" disabled={addingRoom || !newRoom.trim()}>
-              <Plus size={15} className="inline mr-1" /> Room
+            <Button type="submit" disabled={addingRoom || !newRoom.trim()} loading={addingRoom}>
+              <span className="inline-flex items-center gap-1.5">
+                <Plus size={15} /> Add room
+              </span>
             </Button>
           </form>
         )}
 
-        {rooms.length === 0 && (
-          <Card className="p-12 text-center">
-            <div className="w-16 h-16 rounded-full bg-teal-soft grid place-items-center mx-auto mb-4">
-              <Camera size={32} className="text-teal" />
-            </div>
-            <p className="font-display font-semibold text-navy mb-2">No rooms yet</p>
-            <p className="text-sm text-navy-soft">Add your first room above to start documenting the move-in condition.</p>
-          </Card>
-        )}
-      </div>
+        <div className="space-y-6">
+          {rooms.map((room, roomIdx) => (
+            <motion.section
+              key={room.id}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: roomIdx * 0.05 }}
+            >
+              <Card className="p-6">
+                <div className="flex items-center gap-2 mb-4">
+                  {editable ? (
+                    <input
+                      key={room.id + room.name}
+                      defaultValue={room.name}
+                      onBlur={(e) => renameRoom(room, e.target.value)}
+                      className="font-display font-semibold text-lg text-navy bg-transparent border-b border-transparent hover:border-navy/20 focus:border-teal focus:outline-none flex-1"
+                    />
+                  ) : (
+                    <h2 className="font-display font-semibold text-lg text-navy flex-1">{room.name}</h2>
+                  )}
+                  <span className="text-xs text-navy-soft bg-navy/5 rounded-full px-2.5 py-1">
+                    {room.items.length} item(s)
+                  </span>
+                  {editable && (
+                    <button
+                      type="button"
+                      onClick={() => deleteRoom(room)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-coral/25 px-2.5 py-1 text-xs font-semibold text-coral hover:bg-coral-soft"
+                      title="Delete room"
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  )}
+                </div>
 
-      {editable && (
-        <div className="mt-8">
-          <Button
-            onClick={submit}
-            disabled={submitting || rooms.length === 0}
-            loading={submitting}
-            size="lg"
-            className="w-full"
-          >
-            <Send size={16} className="inline mr-2" />
-            {submitting ? "Submitting…" : "Submit for owner review"}
-          </Button>
+                <div className="space-y-3">
+                  {room.items.map((item) => (
+                    <ItemCard
+                      key={item.id}
+                      item={item}
+                      editable={editable}
+                      setDirty={setDirty}
+                      onPatch={(itemId, patch) => updateItemInState(room.id, itemId, patch)}
+                      onDelete={(itemId) => removeItemFromState(room.id, itemId)}
+                      onPhotoUploaded={(itemId, photo) =>
+                        setData((d) =>
+                          d
+                            ? {
+                                ...d,
+                                rooms: d.rooms.map((r) =>
+                                  r.id === room.id
+                                    ? {
+                                        ...r,
+                                        items: r.items.map((i) =>
+                                          i.id === itemId ? { ...i, photos: [...i.photos, photo] } : i,
+                                        ),
+                                      }
+                                    : r,
+                                ),
+                              }
+                            : d,
+                        )
+                      }
+                      onPhotoDeleted={(itemId, photoId) =>
+                        setData((d) =>
+                          d
+                            ? {
+                                ...d,
+                                rooms: d.rooms.map((r) =>
+                                  r.id === room.id
+                                    ? {
+                                        ...r,
+                                        items: r.items.map((i) =>
+                                          i.id === itemId
+                                            ? { ...i, photos: i.photos.filter((p) => p.id !== photoId) }
+                                            : i,
+                                        ),
+                                      }
+                                    : r,
+                                ),
+                              }
+                            : d,
+                        )
+                      }
+                      onCommentAdded={(itemId, comment) =>
+                        setData((d) =>
+                          d
+                            ? {
+                                ...d,
+                                rooms: d.rooms.map((r) =>
+                                  r.id === room.id
+                                    ? {
+                                        ...r,
+                                        items: r.items.map((i) =>
+                                          i.id === itemId
+                                            ? { ...i, comments: [...(i.comments ?? []), comment] }
+                                            : i,
+                                        ),
+                                      }
+                                    : r,
+                                ),
+                              }
+                            : d,
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+
+                {editable && <AddItemForm roomId={room.id} onAdded={(item) => appendItem(room.id, item)} />}
+              </Card>
+            </motion.section>
+          ))}
+
+          {rooms.length === 0 && (
+            <Card className="p-12 text-center">
+              <div className="w-16 h-16 rounded-full bg-teal-soft grid place-items-center mx-auto mb-4">
+                <Camera size={32} className="text-teal" />
+              </div>
+              <p className="font-display font-semibold text-navy mb-2">No rooms yet</p>
+              <p className="text-sm text-navy-soft">
+                {editable
+                  ? "Add your first room above to start documenting the move-in condition."
+                  : "The tenant hasn't added any rooms yet."}
+              </p>
+            </Card>
+          )}
         </div>
-      )}
+
+        {editable && (
+          <div className="pt-2">
+            <Button
+              onClick={submit}
+              disabled={submitting || totalItems === 0}
+              loading={submitting}
+              size="lg"
+              className="w-full"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Send size={16} />
+                {submitting
+                  ? tenancy.status === "move_in_disputed"
+                    ? "Resubmitting…"
+                    : "Submitting…"
+                  : tenancy.status === "move_in_disputed"
+                    ? "Resubmit"
+                    : "Submit move-in"}
+              </span>
+            </Button>
+          </div>
+        )}
       </div>
     </InnerPageShell>
   );

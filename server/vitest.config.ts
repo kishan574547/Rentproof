@@ -7,6 +7,7 @@ export default defineConfig({
     // or use `firebase emulators:exec` (as CI does).
     env: {
       NODE_ENV: "test",
+      FRONTEND_URL: "https://rentproof.vercel.app",
       FIREBASE_WEB_API_KEY: "demo-api-key",
       FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
       FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",

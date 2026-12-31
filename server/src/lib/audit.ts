@@ -1,4 +1,5 @@
 import { getDb } from "./firebase";
+import { getProfile } from "./access";
 import type { AuditLog } from "@rentproof/shared";
 
 /**
@@ -13,9 +14,11 @@ export async function audit(
   entityId: string,
   detail?: Record<string, unknown>,
 ): Promise<void> {
+  const profile = await getProfile(actorId).catch(() => null);
   const doc: Omit<AuditLog, "id"> = {
     tenancyId,
     actorId,
+    actorName: profile?.displayName || undefined,
     action,
     entityType,
     entityId,

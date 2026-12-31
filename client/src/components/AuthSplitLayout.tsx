@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { ShieldCheck, Camera, FileCheck } from "lucide-react";
+import { ShieldCheck, Camera, FileCheck, ArrowLeft } from "lucide-react";
 
 const benefits = [
   { icon: Camera, text: "Photograph every room on move-in" },
@@ -106,6 +106,12 @@ export default function AuthSplitLayout({ children, panelTitle, panelSubtitle }:
             transition={{ duration: 0.4 }}
             className="w-full max-w-md"
           >
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-navy-soft hover:text-navy mb-4"
+            >
+              <ArrowLeft size={16} /> Back to home
+            </Link>
             <div className="bg-white rounded-2xl border border-navy/10 shadow-sm p-8">
               {children}
             </div>

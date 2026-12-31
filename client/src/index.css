@@ -19,6 +19,15 @@
   --color-purple-soft: #f3e8ff;
   --color-indigo-soft: #e0e7ff;
   --color-gray-soft: #f3f4f6;
+
+  /* Layered shadows */
+  --shadow-sm: 0 1px 2px 0 rgb(16 42 67 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(16 42 67 / 0.1), 0 2px 4px -2px rgb(16 42 67 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(16 42 67 / 0.1), 0 4px 6px -4px rgb(16 42 67 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(16 42 67 / 0.1), 0 8px 10px -6px rgb(16 42 67 / 0.1);
+  --shadow-2xl: 0 25px 50px -12px rgb(16 42 67 / 0.25);
+  --shadow-glow: 0 0 20px rgba(15, 157, 138, 0.3);
+  --shadow-gold: 0 0 20px rgba(244, 183, 64, 0.3);
 }
 
 html {
@@ -31,12 +40,17 @@ h1, h2, h3, h4 {
   font-family: var(--font-display);
 }
 
-/* Background pattern: soft navy-to-teal gradient glows + faint floor-plan lines */
+/* Enhanced background: soft animated gradient glows + faint floor-plan pattern */
 body {
   background:
-    radial-gradient(ellipse at 0% 0%, rgba(15, 157, 138, 0.08) 0%, transparent 50%),
-    radial-gradient(ellipse at 100% 100%, rgba(16, 42, 67, 0.06) 0%, transparent 50%),
-    linear-gradient(rgba(247, 249, 252, 0.95), rgba(247, 249, 252, 0.95)),
+    /* Animated gradient orbs */
+    radial-gradient(ellipse at 0% 0%, rgba(15, 157, 138, 0.15) 0%, transparent 50%),
+    radial-gradient(ellipse at 100% 100%, rgba(244, 183, 64, 0.12) 0%, transparent 50%),
+    radial-gradient(ellipse at 100% 0%, rgba(16, 42, 67, 0.1) 0%, transparent 50%),
+    radial-gradient(ellipse at 0% 100%, rgba(15, 157, 138, 0.08) 0%, transparent 50%),
+    /* Base gradient */
+    linear-gradient(135deg, rgba(247, 249, 252, 0.98) 0%, rgba(240, 244, 248, 0.98) 100%),
+    /* Faint floor-plan grid pattern */
     repeating-linear-gradient(
       0deg,
       transparent,
@@ -52,7 +66,109 @@ body {
       rgba(16, 42, 67, 0.03) 41px
     );
   background-attachment: fixed;
-  background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+  background-size: 200% 200%, 200% 200%, 200% 200%, 200% 200%, 100% 100%, 40px 40px, 40px 40px;
+  animation: rpGradientShift 25s ease-in-out infinite alternate;
+}
+
+@keyframes rpGradientShift {
+  0% {
+    background-position: 0% 0%, 100% 100%, 100% 0%, 0% 100%, 0% 0%, 0% 0%, 0% 0%;
+  }
+  50% {
+    background-position: 50% 50%, 50% 50%, 50% 50%, 50% 50%, 0% 0%, 0% 0%, 0% 0%;
+  }
+  100% {
+    background-position: 100% 100%, 0% 0%, 0% 100%, 100% 0%, 0% 0%, 0% 0%, 0% 0%;
+  }
+}
+
+@keyframes rpFloatSlow {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-18px, 16px, 0) scale(1.05); }
+}
+
+@keyframes rpFloatMedium {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(12px, -10px, 0) scale(1.03); }
+}
+
+@keyframes rpPulseGlow {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+@keyframes rpScanLine {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100%); }
+}
+
+@keyframes rpLockAnimation {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+@keyframes rpCountUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.rp-ambient-orb-1 {
+  animation: rpFloatSlow 14s ease-in-out infinite;
+}
+
+.rp-ambient-orb-2 {
+  animation: rpFloatMedium 18s ease-in-out infinite reverse;
+}
+
+.rp-pulse-glow {
+  animation: rpPulseGlow 2s ease-in-out infinite;
+}
+
+.rp-scan-line {
+  animation: rpScanLine 2s linear infinite;
+}
+
+.rp-lock-animation {
+  animation: rpLockAnimation 0.3s ease-in-out;
+}
+
+.rp-count-up {
+  animation: rpCountUp 0.5s ease-out forwards;
+}
+
+/* 3D tilt effect for cards */
+.rp-tilt-card {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.rp-tilt-card:hover {
+  transform: perspective(1000px) rotateX(2deg) rotateY(2deg) translateY(-4px);
+  box-shadow: var(--shadow-xl);
+}
+
+/* Smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(247, 249, 252, 0.5);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(16, 42, 67, 0.2);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(16, 42, 67, 0.3);
 }
 
 /* Respect users who prefer reduced motion — animations below are
@@ -60,6 +176,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .rp-tilt-card:hover {
+    transform: none;
   }
 }

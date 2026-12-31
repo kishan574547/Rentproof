@@ -39,6 +39,7 @@ export async function requireMembership(
 }
 
 export async function getProfile(uid: string): Promise<(Profile & { id: string }) | null> {
+  if (!uid || !uid.trim()) return null;
   const snap = await getDb().collection("profiles").doc(uid).get();
   if (!snap.exists) return null;
   return { id: snap.id, ...snap.data() } as Profile & { id: string };

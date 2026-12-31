@@ -5,6 +5,7 @@ import InnerPageShell from "../components/ui/InnerPageShell";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import LoadingSkeleton from "../components/ui/LoadingSkeleton";
+import NoAccess from "./NoAccess";
 import { api, ApiClientError } from "../lib/api";
 import { formatINR, rupeesToPaise } from "../lib/format";
 import type { SettlementResponse, ChecklistResponse } from "../lib/types";
@@ -132,7 +133,8 @@ export default function Deductions() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<SettlementResponse | null>(null);
   const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ status?: number; message: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ description: "", amount: "", reason: "", itemId: "" });
   const [busy, setBusy] = useState(false);
@@ -141,7 +143,12 @@ export default function Deductions() {
   const load = () =>
     api<SettlementResponse>(`/tenancies/${id}/settlement`)
       .then(setData)
-      .catch((e) => setError(errMsg(e, "Failed to load deductions")));
+      .catch((e) =>
+        setError({
+          status: e instanceof ApiClientError ? e.status : undefined,
+          message: errMsg(e, "Failed to load deductions"),
+        }),
+      );
 
   useEffect(() => {
     void load();
@@ -190,6 +197,7 @@ export default function Deductions() {
       });
       setForm({ description: "", amount: "", reason: "", itemId: "" });
       setShowForm(false);
+      setNotice("Deduction proposed — the tenant has been notified.");
       await load();
     } catch (err) {
       setFormError(errMsg(err, "Could not propose deduction"));
@@ -198,11 +206,13 @@ export default function Deductions() {
     }
   };
 
+  if (error?.status === 403) return <NoAccess />;
+
   if (error) {
     return (
       <InnerPageShell title="Error" subtitle="Could not load deductions.">
         <Card className="p-8">
-          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error}</p>
+          <p className="text-coral bg-coral-soft rounded-lg px-4 py-3 text-sm">{error.message}</p>
         </Card>
       </InnerPageShell>
     );
@@ -238,6 +248,11 @@ export default function Deductions() {
       }
     >
       <div className="max-w-4xl space-y-6">
+        {notice && (
+          <div className="rounded-xl bg-teal-soft border border-teal/25 px-4 py-3 text-sm text-teal font-medium">
+            {notice}
+          </div>
+        )}
         {/* Money summary */}
         {data.deductions.length > 0 && (
           <motion.div
@@ -376,7 +391,10 @@ export default function Deductions() {
                 itemName={itemName(ded.itemId)}
                 isTenant={data.role === "tenant"}
                 open={deductionsOpen}
-                onResponded={load}
+                onResponded={() => {
+                  setNotice("Response saved.");
+                  void load();
+                }}
               />
             </motion.div>
           ))}

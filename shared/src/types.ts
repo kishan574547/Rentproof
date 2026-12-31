@@ -36,21 +36,21 @@ export type ResponseStatus = "pending" | "accepted" | "disputed" | "corrected";
 
 export type DeductionStatus = "proposed" | "accepted" | "disputed";
 
-export type InvitationStatus = "active" | "accepted" | "expired" | "revoked";
+export type InvitationStatus =
+  | "not_sent"
+  | "pending"
+  | "joined"
+  | "expired"
+  | "cancelled"
+  | "active"
+  | "accepted"
+  | "revoked";
+
+export type ComparisonChangeType = "no_visible_change" | "possible_change" | "unclear";
+
+export type HumanDecisionType = "agree" | "disagree";
 
 // ── Documents ─────────────────────────────────────────────────────
-// Firestore paths:
-//   profiles/{uid}
-//   tenancies/{tenancyId}
-//   invitations/{invitationId}
-//   rooms/{roomId}                     (top-level; has tenancyId)
-//   items/{itemId}                     (top-level; has roomId + tenancyId)
-//   photos/{photoId}                   (top-level; has itemId + tenancyId)
-//   responses/{responseId}               (top-level; append-only versions)
-//   tenancies/{tenancyId}/deductions/{deductionId}
-//   tenancies/{tenancyId}/audit_log/{logId}
-//   tenancies/{tenancyId}/move_out/{itemId}   (move-out capture per item)
-
 export interface Profile {
   uid: string;
   displayName: string;
@@ -76,14 +76,18 @@ export interface Tenancy {
 }
 
 export interface Invitation {
-  id: string;
+  id: string; // SHA-256 hash of token (plaintext token is NEVER stored)
   tenancyId: string;
-  token: string; // random, single-use, sent in link /invite/:token
+  tokenHash: string; // SHA-256 hex digest of the single-use token
   role: Role; // which side the invitee will fill
   invitedBy: string; // uid
   status: InvitationStatus;
-  expiresAt: string; // ISO timestamp
+  sentAt?: string; // ISO timestamp once shared/sent
+  expiresAt: string; // ISO timestamp (7 days)
   acceptedBy?: string; // uid of person who joined
+  acceptedAt?: string;
+  cancelledAt?: string;
+  declinedBy?: string;
   createdAt: string;
 }
 
@@ -125,11 +129,13 @@ export interface Photo {
   cloudinaryPublicId: string;
   /** SHA-256 hex digest of the original uploaded file bytes. */
   sha256: string;
-  contentType: string; // image/jpeg | image/png | image/webp
+  contentType: string; // image/jpeg | image/png | image/webp | video/mp4 | video/quicktime
   byteSize: number;
   /** Server upload time — the trusted timestamp. */
   uploadedAt: string; // ISO, server-written
   uploadedBy: string; // uid
+  /** Video duration in seconds (0 for images) */
+  duration?: number;
 }
 
 /** Owner/tenant verdict on a single move-in item. */
@@ -150,6 +156,64 @@ export interface Response {
   // Append-only: a new response version gets a new doc id
   // (id = `${itemId}_${reviewerId}_${seq}`). Never edited in place.
   seq: number; // 0,1,2… per (itemId, reviewerId) — higher wins
+}
+
+/** Append-only comment on an item during move-in review or move-out comparison. */
+export interface ItemComment {
+  id: string;
+  tenancyId: string;
+  itemId: string;
+  phase: "move_in" | "comparison";
+  authorId: string;
+  authorRole: Role;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+
+/** AI suggestion for an item's move-in vs move-out media (append-only log). */
+export interface AIComparisonSuggestion {
+  id: string;
+  tenancyId: string;
+  itemId: string;
+  moveInPhotoId: string;
+  moveOutPhotoId: string;
+  changeType: ComparisonChangeType;
+  description: string;
+  location?: string;
+  confidence: number; // 0..1
+  retakeAdvice?: string;
+  provider: string;
+  requestedBy: string;
+  createdAt: string;
+  isSuggestion: true;
+}
+
+/** Manual comparison observation recorded without AI (append-only). */
+export interface ManualComparisonRecord {
+  id: string;
+  tenancyId: string;
+  itemId: string;
+  changeType: ComparisonChangeType;
+  note: string;
+  authorId: string;
+  authorRole: Role;
+  authorName: string;
+  createdAt: string;
+}
+
+/** Owner or tenant human decision (Agree / Disagree) on an item's comparison result (append-only). */
+export interface ComparisonDecision {
+  id: string;
+  tenancyId: string;
+  itemId: string;
+  userId: string;
+  userRole: Role;
+  userName: string;
+  decision: HumanDecisionType;
+  note?: string;
+  seq: number;
+  createdAt: string;
 }
 
 /** Move-out photo entry for one item (reuses Photo shape). */
@@ -176,11 +240,26 @@ export interface AuditLog {
   id: string;
   tenancyId: string;
   actorId: string;
+  actorName?: string;
+  actorRole?: Role;
   action: string; // e.g. "item.submitted", "deduction.proposed"
   entityType: string; // "item" | "deduction" | "tenancy" | ...
   entityId: string;
   detail?: Record<string, unknown>; // no secrets, no photo bytes
   createdAt: string; // server-written
+}
+
+export interface Notification {
+  id: string;
+  userId: string;
+  tenancyId?: string;
+  type: "info" | "success" | "warning" | "alert";
+  title: string;
+  message: string;
+  actionUrl?: string;
+  read: boolean;
+  readAt?: string;
+  createdAt: string;
 }
 
 // ── API shapes (server <-> client) ────────────────────────────────

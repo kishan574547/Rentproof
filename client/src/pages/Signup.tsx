@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { ApiClientError } from "../lib/api";
 import { useAuth } from "../auth/AuthContext";
@@ -7,15 +7,31 @@ import AuthSplitLayout from "../components/AuthSplitLayout";
 import PasswordInput from "../components/PasswordInput";
 import PasswordStrength from "../components/PasswordStrength";
 
+function safeRedirectTarget(state: unknown): string {
+  const from = (state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+  const pathname = from?.pathname;
+  if (pathname && pathname.startsWith("/") && !pathname.startsWith("//")) {
+    return `${pathname}${from?.search ?? ""}${from?.hash ?? ""}`;
+  }
+  const pendingToken = sessionStorage.getItem("rp_pending_invite_token");
+  if (pendingToken) {
+    return `/invite#${encodeURIComponent(pendingToken)}`;
+  }
+  return "/tenancies";
+}
+
 export default function Signup() {
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const destination = safeRedirectTarget(location.state);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -35,7 +51,7 @@ export default function Signup() {
     setBusy(true);
     try {
       await signup(email, password, displayName);
-      navigate("/tenancies");
+      navigate(destination, { replace: true });
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Sign-up failed — try again");
     } finally {
@@ -136,7 +152,7 @@ export default function Signup() {
 
       <p className="text-center text-sm text-navy-soft mt-6">
         Already have an account?{" "}
-        <Link to="/login" className="text-teal font-semibold hover:underline">
+        <Link to="/login" state={location.state} className="text-teal font-semibold hover:underline">
           Log in
         </Link>
       </p>

@@ -1,14 +1,15 @@
 import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../lib/asyncHandler";
-import { parseBody } from "../lib/validate";
+import { parseBody, assertNoSensitiveData } from "../lib/validate";
 import { ApiError } from "../lib/errors";
-import { signUp, signIn, sendPasswordReset, signInWithGoogle, FirebaseAuthError } from "../lib/firebaseAuth";
+import { signUp, signIn, sendPasswordReset, FirebaseAuthError } from "../lib/firebaseAuth";
 import { setSessionCookies, clearSessionCookies, parseCookies, SESSION_COOKIE } from "../lib/cookies";
 import { dropSessionCache } from "../lib/session";
 import { getDb } from "../lib/firebase";
 import { getProfile } from "../lib/access";
-import { requireAuth, optionalAuth } from "../middleware/auth";
+import { optionalAuth } from "../middleware/auth";
+import { env } from "../config/env";
 import type { Profile } from "@rentproof/shared";
 
 export const authRouter = Router();
@@ -70,6 +71,7 @@ authRouter.post(
   "/signup",
   asyncHandler(async (req, res) => {
     const { email, password, displayName } = parseBody(signupSchema, req.body);
+    assertNoSensitiveData(displayName);
     let tokens;
     try {
       tokens = await signUp(email, password);
@@ -137,3 +139,5 @@ authRouter.get(
     });
   }),
 );
+
+
