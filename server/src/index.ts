@@ -15,13 +15,17 @@ app.set("trust proxy", 1);
 // ── Security middleware ──────────────────────────────────────────
 app.use(helmet());
 
+const allowedOriginsSet = new Set(clientOrigins.map((o) => o.toLowerCase()));
+
 // Cookies must be readable by CORS-aware clients; our frontend is
 // same-origin via the Vercel rewrite, but in dev Vite proxies /api.
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || clientOrigins.includes(origin)) return callback(null, true);
-      callback(new Error("Origin not allowed"));
+      if (!origin) return callback(null, true);
+      const normalized = origin.trim().replace(/\/+$/, "").toLowerCase();
+      if (allowedOriginsSet.has(normalized)) return callback(null, true);
+      callback(null, false);
     },
     credentials: true, // allow the session cookie cross-origin in dev
   }),
@@ -41,6 +45,8 @@ app.use(
 app.use(express.json({ limit: "1mb" }));
 
 // ── Routes ───────────────────────────────────────────────────────
+// Serve both /health (Render healthCheckPath) and /api/health (Vercel /api/* rewrite)
+app.use(healthRouter);
 app.use("/api", healthRouter);
 app.use("/api", apiRouter);
 

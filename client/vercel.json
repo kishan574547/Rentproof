@@ -5,7 +5,7 @@
       "destination": "https://rentproof-api.onrender.com/api/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/|assets/|img/|models/|fonts/).*)",
       "destination": "/index.html"
     }
   ]

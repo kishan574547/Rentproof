@@ -127,6 +127,17 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
           );
         }
 
+        // Unstructured 404 (no JSON error code) comes from Render/Vercel routing when the backend service is down or URL mismatches
+        if (res.status === 404 && !hasAppCode) {
+          setWakeState({ waking: false, retrying: false, failed: false });
+          throw new ApiClientError(
+            404,
+            "BACKEND_UNREACHABLE",
+            "Cannot reach the backend API (404). Check that the Render web service is live and its .onrender.com URL matches client/vercel.json.",
+            data,
+          );
+        }
+
         // Normal application error (401, 403, 404, 409, 410, 503 AI_NOT_CONFIGURED, etc.) means server IS awake
         setWakeState({ waking: false, retrying: false, failed: false });
         throw new ApiClientError(

@@ -90,6 +90,15 @@ async function submitChecklist(tenancyId: string): Promise<{ roomId: string; ite
 }
 
 describe("auth & security guards", () => {
+  it("serves 200 OK on /, /health, and /api/health for Render and Vercel health checks", async () => {
+    for (const path of ["/", "/health", "/api/health"]) {
+      const res = await request(app).get(path);
+      expect(res.status).toBe(200);
+      expect(res.body.ok).toBe(true);
+      expect(res.body.service).toBe("rentproof-api");
+    }
+  });
+
   it("signup, login, password-reset, me and logout work", async () => {
     const u = await signup(`u${Date.now()}@test.dev`);
     const me = await get(u, "/api/auth/me");

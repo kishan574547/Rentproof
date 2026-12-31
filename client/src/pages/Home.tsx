@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Camera, ArrowLeftRight, FileCheck, ShieldCheck, Home as HomeIcon, CheckCircle, ChevronDown, ChevronUp } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -7,6 +7,16 @@ import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 
 const Home3D = lazy(() => import("../components/Home3D"));
+
+class Scene3DErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+}
 
 function useCanShow3D() {
   const [ok, setOk] = useState(false);
@@ -155,6 +165,7 @@ function FAQItem({ q, a }: { q: string; a: string }) {
 
 export default function Home() {
   const can3D = useCanShow3D();
+  const [sceneReady, setSceneReady] = useState(false);
 
   return (
     <div className="min-h-screen text-navy">
@@ -218,20 +229,36 @@ export default function Home() {
           </div>
         </ScrollReveal>
 
-        {/* 3D room */}
+        {/* 3D room with resilient photo fallback */}
         <ScrollReveal delay={0.1}>
           <div className="relative h-[380px] sm:h-[440px] rounded-3xl overflow-hidden bg-gradient-to-b from-[#dfe9f5] to-[#f7f9fc]">
+            {(!can3D || !sceneReady) && (
+              <img
+                src="/img/hero-room.webp"
+                alt="A real, softly lit room"
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            )}
             {can3D ? (
-              <Suspense fallback={<img src="/img/hero-room.webp" alt="A real, softly lit room" className="absolute inset-0 w-full h-full object-cover" />}>
-                <Home3D />
-              </Suspense>
+              <Scene3DErrorBoundary
+                fallback={
+                  <img
+                    src="/img/hero-room.webp"
+                    alt="A real, softly lit room"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                }
+              >
+                <Suspense fallback={null}>
+                  <div className={`absolute inset-0 transition-opacity duration-500 ${sceneReady ? "opacity-100" : "opacity-0"}`}>
+                    <Home3D onReady={() => setSceneReady(true)} />
+                  </div>
+                </Suspense>
+              </Scene3DErrorBoundary>
             ) : (
-              <>
-                <img src="/img/hero-room.webp" alt="A real, softly lit room" className="absolute inset-0 w-full h-full object-cover" />
-                <span className="absolute bottom-3 left-3 rounded-full bg-white/80 text-navy-soft text-[11px] font-semibold px-3 py-1">
-                  Photo — 3D preview unavailable on this device
-                </span>
-              </>
+              <span className="absolute bottom-3 left-3 rounded-full bg-white/80 text-navy-soft text-[11px] font-semibold px-3 py-1">
+                Photo — 3D preview unavailable on this device
+              </span>
             )}
           </div>
         </ScrollReveal>
