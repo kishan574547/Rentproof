@@ -5,12 +5,14 @@
   "type": "commonjs",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "prebuild": "cd ../shared && npm run build",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@rentproof/shared": "*",
     "@types/multer": "^2.3.0",
     "cloudinary": "^2.5.1",
     "cors": "^2.8.5",
