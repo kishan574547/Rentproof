@@ -41,7 +41,7 @@ app.use(
 app.use(express.json({ limit: "1mb" }));
 
 // ── Routes ───────────────────────────────────────────────────────
-app.use(healthRouter);
+app.use("/api", healthRouter);
 app.use("/api", apiRouter);
 
 app.use("/api", (_req, res) => {
